@@ -1,0 +1,8 @@
+{
+  "automatic": false,
+  "default_engine": "builtin",
+  "enabled_workflows": [],
+  "open_code_review": {
+    "enabled": false
+  }
+}

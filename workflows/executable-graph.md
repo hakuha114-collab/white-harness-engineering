@@ -41,10 +41,15 @@ implement
   -> style_gate
   -> security_gate
   -> unit_or_coverage_gate
-  -> verify/review
+  -> verify_merge
+  -> OpenCodeReview
+  -> clean-context reviewer
+  -> review evidence gate
 ```
 
-Each branch writes gate evidence. The graph may only advance when required evidence exists.
+Each branch writes gate evidence. `verify_merge` is the fan-in barrier; OpenCodeReview receives only the frozen spec, diff, gate evidence, rules, and repository context. The graph may only advance when all required evidence exists.
+
+OpenCodeReview failures fall back to the built-in reviewer with `WARN` for `normal` and `feature`. A `high-risk` workflow routes incomplete or unavailable OpenCodeReview execution to human approval with `BLOCK`.
 
 ## Rollback
 

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/hakuha114-collab/white-harness-engineering/runtime/schema/review_evidence.schema.json",
+  "title": "White Harness Review Evidence",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "task_id",
+    "workflow_id",
+    "engine",
+    "repository",
+    "context",
+    "execution",
+    "coverage",
+    "findings",
+    "artifacts",
+    "audit"
+  ],
+  "properties": {
+    "schema_version": {"const": "white-harness.review-evidence/v1"},
+    "task_id": {"type": "string", "minLength": 1},
+    "workflow_id": {"enum": ["trivial", "normal", "feature", "high-risk"]},
+    "engine": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": {"const": "open-code-review"},
+        "version": {"type": "string"},
+        "expected_version": {"type": "string"}
+      }
+    },
+    "repository": {
+      "type": "object",
+      "required": ["root", "source"],
+      "properties": {
+        "root": {"type": "string"},
+        "source": {"type": "object"}
+      }
+    },
+    "context": {
+      "type": "object",
+      "required": ["clean_context", "separate_process", "developer_history_inherited"],
+      "properties": {
+        "clean_context": {"const": true},
+        "separate_process": {"const": true},
+        "developer_history_inherited": {"const": false},
+        "developer_reasoning_inherited": {"const": false}
+      }
+    },
+    "execution": {
+      "type": "object",
+      "required": ["terminal_state", "process_exit_code", "attempts", "fallback_required"],
+      "properties": {
+        "terminal_state": {"enum": ["complete", "partial", "failed", "skipped", "unavailable"]},
+        "process_exit_code": {"type": "integer"},
+        "attempts": {"type": "array"},
+        "fallback_required": {"type": "boolean"},
+        "failure_status": {"enum": ["WARN", "FAIL", "BLOCK"]}
+      }
+    },
+    "coverage": {"type": "object"},
+    "findings": {"type": "array"},
+    "artifacts": {"type": "object"},
+    "audit": {"type": "object"}
+  }
+}

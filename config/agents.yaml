@@ -94,6 +94,12 @@ agents:
       - scripts/check-code-style/
       - scripts/check-security/
       - scripts/check-review-pass/
+    review_engine:
+      id: open-code-review
+      command: scripts/run-code-review/run_code_review.py
+      automatic: true
+      clean_context: true
+      read_only: true
 
   - id: test-validator
     name: 测试验收Agent

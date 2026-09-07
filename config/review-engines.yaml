@@ -1,0 +1,62 @@
+{
+  "version": "2.3.0",
+  "automatic": true,
+  "default_engine": "open-code-review",
+  "enabled_workflows": ["normal", "feature", "high-risk"],
+  "trivial_engine": "builtin",
+  "open_code_review": {
+    "enabled": true,
+    "command": "auto",
+    "expected_version": "1.11.5",
+    "execution_mode": "standalone",
+    "delegate_mode": false,
+    "auto_fix": false,
+    "audience": "agent",
+    "format": "json",
+    "language": "Chinese",
+    "effort": "medium",
+    "concurrency": 8,
+    "timeout_minutes": 15,
+    "process_timeout_minutes": 60,
+    "max_context_bytes": 1048576,
+    "max_output_bytes": 10485760,
+    "exclude_patterns": [".harness/**", ".white-harness/**"],
+    "source_exclude_paths": [".harness", ".white-harness"],
+    "max_tokens": 0,
+    "max_tokens_budget": 150000,
+    "max_tools": 100,
+    "max_resume_attempts": 2,
+    "rule_file": "",
+    "persist_thinking": false,
+    "telemetry_enabled": false
+  },
+  "fallback": {
+    "normal": "builtin_warn",
+    "feature": "builtin_warn",
+    "high-risk": "block"
+  },
+  "severity_mapping": {
+    "critical": "MUST",
+    "high": "MUST",
+    "medium": "SHOULD",
+    "low": "NICE"
+  },
+  "required_context_evidence": {
+    "normal": ["spec", "style", "security", "test"],
+    "feature": ["spec", "style", "security", "test"],
+    "high-risk": ["spec", "style", "security", "test"]
+  },
+  "security": {
+    "external_code_transmission_approved": true,
+    "approval": {
+      "status": "APPROVED",
+      "scope": "configured_provider",
+      "approved_by": "user",
+      "approved_at": "2026-09-07"
+    },
+    "credentials_in_repository_forbidden": true,
+    "preferred_credential_source": "environment",
+    "persist_model_thinking": false,
+    "post_pr_comments": false
+  }
+}

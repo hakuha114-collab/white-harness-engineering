@@ -28,6 +28,21 @@
     "risk_level": {"type": "string"},
     "artifacts": {"type": "object"},
     "evidence": {"type": "object"},
+    "review_runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["engine", "status", "evidence"],
+        "properties": {
+          "engine": {"type": "string"},
+          "version": {"type": "string"},
+          "status": {"enum": ["complete", "partial", "failed", "skipped", "unavailable"]},
+          "session_id": {"type": "string"},
+          "evidence": {"type": "string"},
+          "attempts": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
     "subtasks": {
       "type": "array",
       "items": {

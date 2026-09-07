@@ -62,6 +62,10 @@ The reviewer is isolated from Developer reasoning and chat history. It receives 
 - rules and policies
 - repository map entries
 
+For `normal`, `feature`, and `high-risk` workflows, `scripts/run-code-review/run_code_review.py` first invokes OpenCodeReview in a separate read-only process. The adapter freezes the accepted inputs, strips model reasoning from stored output, normalizes coverage and findings, and records artifact hashes. The White Harness reviewer then independently evaluates the diff and OpenCodeReview evidence; the external engine never owns the final gate decision.
+
+See `docs/open-code-review-integration.md` and `config/review-engines.yaml` for the executable contract and fallback policy.
+
 ## Compatibility
 
 The original Rule / Skill / Agent / Workflow / Script / MCP / Asset framework remains intact. v2.0.0 adds Runtime, State, Evidence, and Policy execution around it.

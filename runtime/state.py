@@ -54,6 +54,7 @@ def new_task_state(
         "artifacts": {},
         "evidence": {},
         "subtasks": [],
+        "review_runs": [],
         "rollback_count": 0,
         "human_approvals": [],
         "budget": {**DEFAULT_BUDGET, **(budget or {})},
@@ -81,6 +82,8 @@ def validate_task_state(state: dict[str, Any]) -> list[str]:
         errors.append("evidence must be an object keyed by gate id")
     if not isinstance(state.get("subtasks", []), list):
         errors.append("subtasks must be a list")
+    if "review_runs" in state and not isinstance(state["review_runs"], list):
+        errors.append("review_runs must be a list")
     if not isinstance(state.get("budget", {}), dict):
         errors.append("budget must be an object")
     return errors

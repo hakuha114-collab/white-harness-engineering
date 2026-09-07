@@ -1,7 +1,7 @@
 {
   "harness": {
     "name": "white-harness-engineering",
-    "version": "2.2.1",
+    "version": "2.3.0",
     "runtime": {
       "enabled": true,
       "state_root": ".harness",
@@ -44,6 +44,13 @@
         "rules",
         "policies"
       ]
+    },
+    "review_engine": {
+      "config": "config/review-engines.yaml",
+      "automatic": true,
+      "default": "open-code-review",
+      "enabled_workflows": ["normal", "feature", "high-risk"],
+      "trivial_engine": "builtin"
     },
     "budget": {
       "max_tokens": 150000,

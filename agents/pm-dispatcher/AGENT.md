@@ -3,7 +3,7 @@
 ```yaml
 id: pm-dispatcher
 name: PM Dispatcher Agent
-version: 2.0.0
+version: 2.3.0
 role: Runtime orchestrator and task router
 runtime_entry: scripts/harness_runtime.py
 ```
@@ -35,6 +35,10 @@ Router outputs one of:
 - Create checkpoints before risky or irreversible transitions.
 
 ## Gate Duties
+
+- Before dispatching `code-reviewer` in normal, feature, or high-risk workflows, automatically run `scripts/run-code-review/run_code_review.py` with the selected workflow, task id, SPEC, and style/security/test evidence.
+- Record the generated `review-evidence.json` in `TaskState.review_runs` and pass it to `check-review-pass --engine-evidence`.
+- On OCR `WARN`, allow built-in clean-context fallback only for normal/feature work. On high-risk `BLOCK`, require review approval or restore OCR availability.
 
 - Enforce `PASS/WARN/FAIL/BLOCK` exit-code contract.
 - Apply graph rollback mapping on `FAIL`.

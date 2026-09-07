@@ -4,9 +4,9 @@
 >
 > v2.0 起，框架从「文档驱动」升级为「可执行的 Harness Runtime」：规则不再只是写在 Markdown 里的约定，而是由真实脚本与状态机强制执行。
 
-![version](https://img.shields.io/badge/version-2.0.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
+![version](https://img.shields.io/badge/version-2.3.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
 
-> **当前版本：v2.0.1** —— 版本号在 `SKILL.md` frontmatter、`config/harness.yaml`、`CHANGELOG.md` 三处强制同步；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.0 发布说明见 [RELEASE_NOTES_v2.0.0.md](./RELEASE_NOTES_v2.0.0.md)。
+> **当前版本：v2.3.0** —— 版本号在 `SKILL.md` frontmatter、`config/harness.yaml`、`CHANGELOG.md` 三处强制同步；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
 
 ## 🎯 项目定位
 
@@ -150,6 +150,24 @@ python scripts/harness_runtime.py validate-state .harness/features/FEAT-001/stat
 # 回放执行留痕
 python scripts/harness_runtime.py replay .harness/features/FEAT-001/timeline.ndjson
 ```
+
+## OpenCodeReview 自动审查（v2.3）
+
+`normal`、`feature`、`high-risk` 流程会在 White Harness 净上下文 Reviewer 之前自动运行 OpenCodeReview，无须在每次任务中另行说明。`trivial` 流程继续使用轻量内置审查。
+
+```bash
+# 只检查安装与版本，不发送仓库内容
+python scripts/run-code-review/run_code_review.py --repo . --preflight
+
+# 自动流程内部使用的同一入口
+python scripts/run-code-review/run_code_review.py --repo . --task-id FEAT-001 --workflow feature \
+  --spec .harness/features/FEAT-001/TECH_SPEC.md \
+  --evidence style=.harness/features/FEAT-001/evidence/style.json \
+  --evidence security=.harness/features/FEAT-001/evidence/security.json \
+  --evidence test=.harness/features/FEAT-001/evidence/tests.json
+```
+
+OpenCodeReview 只作为只读审查引擎，不获得修改代码或自动代理权限。最终是否通过仍由 White Harness Evidence Gate 决定；普通任务允许带 `WARN` 的内置审查降级，高风险任务在引擎不可用或审查不完整时 `BLOCK`。详见 [集成与配置说明](./docs/open-code-review-integration.md)。
 
 ## 🚦 门禁快速上手
 

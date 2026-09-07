@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.3.0] - 2026-09-07
+
+### Added
+- Added automatic Alibaba OpenCodeReview execution for `normal`, `feature`, and `high-risk` graphs while retaining the existing White Harness reviewer as the final clean-context decision layer.
+- Added `config/review-engines.yaml`, `runtime/review_engine.py`, the `run-code-review` CLI, and a normalized review-evidence schema with source binding, artifact hashes, coverage reconciliation, budget fields, attempts, and audit metadata.
+- Added TaskState `review_runs` history and graph trace events for every completed, partial, failed, or unavailable external review.
+
+### Changed
+- Review gates now enforce `No Evidence, No Pass` against OpenCodeReview evidence, including manifest recognition, full coverage, version checks, clean context, input binding, and finding severity.
+- Review graphs now place deterministic gates before OpenCodeReview, use an explicit fan-in barrier, and route incomplete reviews to fallback or human approval according to risk.
+- Reviewer policy explicitly forbids inherited Developer reasoning/chat history and keeps OpenCodeReview in standalone read-only mode with delegation and auto-fix disabled.
+- Machine policy now classifies external code transmission, PR comments, and reviewer code modification as approval-controlled side effects.
+
+### Compatibility
+- Existing Rule / Skill / Agent / Workflow / Script / MCP / Asset behavior is retained. `trivial` reviews remain built-in; `normal` and `feature` can fall back with `WARN`; `high-risk` review-engine failures `BLOCK`.
+- OpenCodeReview requires separately configured model-provider credentials. Preflight validates installation and version only.
+
 ## [2.2.1] - 2026-09-03
 
 ### Fixed

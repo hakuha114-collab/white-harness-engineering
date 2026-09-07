@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.3.0",
   "policy_source": "machine_readable_yaml",
   "rule_levels": {
     "L0": {"default_action": "BLOCK", "requires_human_approval": true},
@@ -33,6 +33,37 @@
       "action": {"gate_status": "FAIL"}
     },
     {
+      "id": "CTX-002",
+      "title": "Reviewer and review engine are read-only",
+      "scope": ["review"],
+      "severity": "L0",
+      "condition": {"reviewer_modifies_code": true},
+      "action": {"gate_status": "BLOCK", "restart_with_developer": true}
+    },
+    {
+      "id": "OCR-001",
+      "title": "Incomplete OCR coverage cannot pass",
+      "scope": ["review"],
+      "severity": "L1",
+      "condition": {"ocr_terminal_state": ["partial", "failed", "unavailable"]},
+      "action": {
+        "gate_status_by_workflow": {
+          "normal": "WARN",
+          "feature": "WARN",
+          "high-risk": "BLOCK"
+        },
+        "resume_or_fallback_by_workflow": true
+      }
+    },
+    {
+      "id": "OCR-002",
+      "title": "OCR evidence must use a recognized manifest schema",
+      "scope": ["review"],
+      "severity": "L1",
+      "condition": {"ocr_manifest_schema_unknown": true},
+      "action": {"gate_status": "BLOCK"}
+    },
+    {
       "id": "MEM-001",
       "title": "Feature memory required for feature and high-risk graphs",
       "scope": ["feature", "high-risk"],
@@ -54,6 +85,9 @@
     "run_tests": {"human_approval_required": false},
     "modify_code": {"human_approval_required": false},
     "create_local_file": {"human_approval_required": false},
+    "external_code_transmission": {"human_approval_required": true},
+    "post_pr_comment": {"human_approval_required": true},
+    "reviewer_modify_code": {"human_approval_required": true, "allowed": false},
     "git_commit": {"human_approval_required": true},
     "git_push": {"human_approval_required": true},
     "db_migration": {"human_approval_required": true},

@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.3.0",
   "principle": "No Evidence, No Pass",
   "exit_codes": {
     "PASS": 0,
@@ -37,7 +37,21 @@
     },
     "check-review-pass": {
       "script": "scripts/check-review-pass/check_review_pass.py",
-      "required_evidence": ["clean_context_review_report", "diff", "test_evidence"],
+      "required_evidence": [
+        "clean_context_review_report",
+        "review_input_manifest",
+        "open_code_review_result",
+        "open_code_review_manifest",
+        "diff",
+        "style_evidence",
+        "security_evidence",
+        "test_evidence"
+      ],
+      "conditional": {
+        "open_code_review_enabled": true,
+        "manifest_terminal_state": "complete",
+        "allow_partial": false
+      },
       "rollback_to": "implement"
     },
     "check-test-coverage": {

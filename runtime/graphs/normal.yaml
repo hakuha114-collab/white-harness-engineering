@@ -1,6 +1,6 @@
 {
   "id": "normal",
-  "version": "2.0.0",
+  "version": "2.3.0",
   "description": "Default graph for ordinary bug fixes and refactors.",
   "nodes": {
     "start": {"agent": "pm-dispatcher", "checkpoint": true},
@@ -8,8 +8,17 @@
     "implement": {"agent": "code-developer", "checkpoint": true},
     "style_gate": {"gate": "check-code-style"},
     "security_gate": {"gate": "check-security"},
-    "review": {"agent": "code-reviewer", "gate": "check-review-pass", "clean_context": true},
     "test": {"agent": "test-validator", "gate": "check-test-coverage"},
+    "review_engine": {
+      "runner": "scripts/run-code-review/run_code_review.py",
+      "engine": "open-code-review",
+      "automatic": true,
+      "clean_context": true,
+      "checkpoint": true
+    },
+    "review": {"agent": "code-reviewer", "gate": "check-review-pass", "clean_context": true},
+    "human_approval": {"policy": "side_effect_policy", "checkpoint": true},
+    "review_approval": {"policy": "review_engine_exception", "checkpoint": true},
     "deliver": {"agent": "project-recorder", "checkpoint": true}
   },
   "edges": [
@@ -21,14 +30,24 @@
     {"from": "style_gate", "on": "PASS", "to": "security_gate"},
     {"from": "style_gate", "on": "WARN", "to": "security_gate"},
     {"from": "style_gate", "on": "FAIL", "to": "implement"},
-    {"from": "security_gate", "on": "PASS", "to": "review"},
+    {"from": "security_gate", "on": "PASS", "to": "test"},
     {"from": "security_gate", "on": "FAIL", "to": "implement"},
     {"from": "security_gate", "on": "BLOCK", "to": "human_approval"},
-    {"from": "review", "on": "PASS", "to": "test"},
-    {"from": "review", "on": "FAIL", "to": "implement"},
-    {"from": "test", "on": "PASS", "to": "deliver"},
-    {"from": "test", "on": "WARN", "to": "deliver"},
+    {"from": "test", "on": "PASS", "to": "review_engine"},
+    {"from": "test", "on": "WARN", "to": "review_engine"},
     {"from": "test", "on": "FAIL", "to": "implement"},
+    {"from": "review_engine", "on": "PASS", "to": "review"},
+    {"from": "review_engine", "on": "WARN", "to": "review"},
+    {"from": "review_engine", "on": "FAIL", "to": "review"},
+    {"from": "review_engine", "on": "BLOCK", "to": "review_approval"},
+    {"from": "review", "on": "PASS", "to": "deliver"},
+    {"from": "review", "on": "WARN", "to": "deliver"},
+    {"from": "review", "on": "FAIL", "to": "implement"},
+    {"from": "review", "on": "BLOCK", "to": "review_approval"},
+    {"from": "human_approval", "on": "PASS", "to": "implement"},
+    {"from": "human_approval", "on": "FAIL", "to": "plan"},
+    {"from": "review_approval", "on": "PASS", "to": "review_engine"},
+    {"from": "review_approval", "on": "FAIL", "to": "implement"},
     {"from": "deliver", "on": "PASS", "to": "done"}
   ]
 }

@@ -7,7 +7,7 @@
 ```yaml
 workflow:
   name: code-review-pipeline
-  version: 1.0.0
+  version: 2.3.0
   description: 独立代码审查流程
   agents:
     - pm-dispatcher
@@ -20,14 +20,23 @@ workflow:
 [PR 提交]
     │
     ▼
-[PM调度Agent] ─── 任务路由 ───▶ [代码审查Agent]
+[PM调度Agent] ─── 任务路由 ───▶ [自动化检查 (Lint + Security + Test)]
                                      │
-                                     ├─ 自动化检查 (Lint + Security)
+                                     ▼
+                              [OpenCodeReview]
+                                     │
+                                     ├─ 净上下文独立进程
+                                     ├─ 完整覆盖 Manifest
+                                     ├─ 行级结构化意见
+                                     ▼
+                                [代码审查Agent]
+                                     │
+                                     ├─ 校验 OCR 证据与覆盖率
                                      │
                                      ├─ 人工级审查 (逻辑/质量/安全/架构)
                                      │
                                      │ 产出: 审查报告
-                                     │ 门禁: check-review-pass
+                                     │ 门禁: check-review-pass --engine-evidence
                                      ▼
                               [通过 / 不通过]
 ```

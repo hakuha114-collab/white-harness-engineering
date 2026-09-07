@@ -1,7 +1,7 @@
 ---
 name: white-harness-engineering
-version: 2.2.1
-description: AI 研发全流程工程管控框架。触发：写/审 SPEC、代码审查、写测试、修 Bug、重构、部署、项目初始化，或需强制 AI 开发遵循先思考再编码、简洁优先、精准修改、目标驱动验证。v2.0.0 增加 Executable Graph、TaskState、Evidence Gate、Clean-context Reviewer、Policy YAML 和项目记忆；v2.2.1 提供 Git 拉取后影响面/拓扑分析路由（git-impact-topology 工作流、独立 skill white-git-topology）。
+version: 2.3.0
+description: AI 研发全流程工程管控框架。触发：写/审 SPEC、代码审查、写测试、修 Bug、重构、部署、项目初始化，或需强制 AI 开发遵循先思考再编码、简洁优先、精准修改、目标驱动验证。v2.3.0 在保留 Executable Graph、TaskState、Evidence Gate、Clean-context Reviewer、Policy YAML 和项目记忆的基础上，自动使用 OpenCodeReview 执行 normal/feature/high-risk 代码审查。
 agent_created: true
 ---
 
@@ -43,6 +43,9 @@ python scripts/harness_runtime.py init --task-id <TASK_ID> --goal "<GOAL>" --wor
 6. Enforce `No Evidence, No Pass`.
 7. Reviewer must run in clean context and may only read spec, diff, tests, evidence, rules, policies, and relevant code.
 8. Side effects covered by `rules/policies.yaml` require approval records before execution.
+9. At every `normal`, `feature`, or `high-risk` review node, automatically run `scripts/run-code-review/run_code_review.py` before the Reviewer. Do not wait for the user to name OpenCodeReview again.
+10. OpenCodeReview is read-only. Never use delegate mode or auto-fix from the Reviewer context. Developer/Fixer owns all code changes.
+11. Pass the normalized `review-evidence.json` to `check-review-pass`; OCR process exit `0` alone is never review approval.
 
 ## Core Files
 
@@ -50,10 +53,14 @@ python scripts/harness_runtime.py init --task-id <TASK_ID> --goal "<GOAL>" --wor
 config/harness.yaml                 Runtime configuration
 config/router.yaml                  Dynamic routing policy
 config/gates.yaml                   Gate registry and rollback mapping
+config/review-engines.yaml          Automatic review-engine selection and OCR policy
 runtime/graphs/*.yaml               Executable graphs
 runtime/schema/task_state.schema.json
+runtime/schema/review_evidence.schema.json
+runtime/review_engine.py             OpenCodeReview adapter and evidence normalization
 rules/policies.yaml                 Machine-readable policy source
 scripts/harness_runtime.py          Runtime CLI
+scripts/run-code-review/             Automatic OpenCodeReview runner
 scripts/check-*/                    Evidence gate scripts
 assets/templates/feature-memory/    TECH_SPEC, subtasks, state templates
 assets/project-wiki/                L1/L2/L3 repository map
@@ -79,7 +86,7 @@ workflows/git-impact-topology.md  Git 拉取后影响面/拓扑一键工作流�
 | Design feature | `agents/solution-designer/`, `scripts/check-design/check_design.py` |
 | Risk / approval / side effect | `agents/risk-controller/`, `rules/policies.yaml`, `scripts/check-risk/check_risk.py` |
 | Implement code | `agents/code-developer/`, selected runtime graph |
-| Review code | `agents/code-reviewer/`, clean-context policy, `scripts/check-review-pass/check_review_pass.py` |
+| Review code | Automatically run `scripts/run-code-review/run_code_review.py`, then use `agents/code-reviewer/` and `scripts/check-review-pass/check_review_pass.py` with the generated engine evidence |
 | Write or validate tests | `skills/write-test/SKILL.md`, `scripts/check-test-coverage/check_test_coverage.py` |
 | Maintain project memory | `agents/project-recorder/`, `.harness/features/<TASK_ID>/`, `assets/project-wiki/` |
 | Git 拉取后影响面/拓扑（git-impact-topology） | `workflows/git-impact-topology.md`（一键 detect→radius→flows→visualize）；独立 skill `white-git-topology` 亦可单独调用 |
@@ -91,6 +98,12 @@ Before release or handoff, run:
 
 ```bash
 python scripts/self-check.py
+```
+
+For machines using automatic code review, also run the local preflight once:
+
+```bash
+python scripts/run-code-review/run_code_review.py --preflight
 ```
 
 ## Version Management

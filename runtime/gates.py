@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .io import utc_now, write_json
+from .review_engine import assess_review_evidence, engine_required, load_review_config
 from .status import STATUS_EXIT_CODES, normalize_status, worst_status
 
 TEXT_EXTENSIONS = {
@@ -415,7 +416,7 @@ def check_review_pass(args: argparse.Namespace) -> dict[str, Any]:
     approved = any(term in lowered for term in ["approved: true", "status: pass", "结论: pass", "通过"])
     reviewer = any(term in lowered for term in ["reviewer", "审查人", "reviewed_by"])
     open_must = re.search(r"\bmust\b.*\b(open|fail|unresolved)\b|未解决.*must", lowered)
-    checks = [
+    checks: list[dict[str, Any]] = [
         {
             "name": "reviewer_present",
             "status": "PASS" if reviewer else "FAIL",
@@ -432,13 +433,63 @@ def check_review_pass(args: argparse.Namespace) -> dict[str, Any]:
             "message": "no unresolved MUST item" if not open_must else "unresolved MUST item found",
         },
     ]
+    evidence = [evidence_for_path(target, kind="clean_context_review_report")]
+    workflow_id = str(getattr(args, "workflow", "normal"))
+    config_path = getattr(args, "review_config", None)
+    try:
+        review_config = load_review_config(config_path)
+        requires_engine = engine_required(review_config, workflow_id)
+    except (OSError, ValueError) as exc:
+        requires_engine = True
+        checks.append({
+            "name": "review_engine_config",
+            "status": "BLOCK",
+            "message": str(exc),
+        })
+
+    engine_value = getattr(args, "engine_evidence", None)
+    if engine_value:
+        engine_path = Path(engine_value)
+        evidence.append(evidence_for_path(engine_path, kind="review_engine_evidence"))
+        try:
+            document = json.loads(read_text(engine_path))
+            engine_status, engine_checks = assess_review_evidence(document)
+            checks.extend(engine_checks)
+            checks.append({
+                "name": "review_engine_assessment",
+                "status": engine_status,
+                "message": f"OpenCodeReview evidence assessed as {engine_status}",
+            })
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            checks.append({
+                "name": "review_engine_evidence",
+                "status": "BLOCK",
+                "message": f"invalid review engine evidence: {exc}",
+            })
+    elif requires_engine:
+        checks.append({
+            "name": "review_engine_evidence",
+            "status": "BLOCK",
+            "message": "automatic OpenCodeReview is enabled but --engine-evidence was not provided",
+        })
+
+    for value in getattr(args, "evidence", []) or []:
+        path = Path(value)
+        entry = evidence_for_path(path, kind="upstream_gate_evidence")
+        evidence.append(entry)
+        checks.append({
+            "name": f"upstream_evidence:{path.name}",
+            "status": "PASS" if entry.get("exists") else "FAIL",
+            "message": "evidence exists" if entry.get("exists") else "evidence is missing",
+        })
     return finalize_result(
         gate="check-review-pass",
         target=target,
         status=worst_status([check["status"] for check in checks]),
         checks=checks,
-        evidence=[evidence_for_path(target)],
+        evidence=evidence,
         output=args.output,
+        metadata={"workflow_id": workflow_id, "review_engine_required": requires_engine},
     )
 
 
@@ -503,6 +554,10 @@ def build_parser(default_gate: str | None = None) -> argparse.ArgumentParser:
     parser.add_argument("--json", action="store_true", help="print JSON result")
     parser.add_argument("--output", type=Path, help="write JSON result to this file")
     parser.add_argument("--spec", help="optional SPEC path for design traceability evidence")
+    parser.add_argument("--workflow", choices=["trivial", "normal", "feature", "high-risk"], default="normal")
+    parser.add_argument("--engine-evidence", help="normalized review-evidence JSON from the configured engine")
+    parser.add_argument("--review-config", help="optional review-engines config override")
+    parser.add_argument("--evidence", action="append", default=[], help="additional upstream gate evidence path")
     parser.add_argument("--lines", type=float, default=80)
     parser.add_argument("--branches", type=float, default=70)
     parser.add_argument("--functions", type=float, default=80)

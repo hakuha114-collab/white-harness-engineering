@@ -7,6 +7,7 @@ White Harness 2.0 upgrades the repository from a prompt-and-document framework t
 - Feature Memory: `.harness/features/<TASK_ID>/TECH_SPEC.md`, `state.json`, `subtasks.json`, `timeline.ndjson`.
 - Evidence Gate: all gate scripts emit one JSON result schema and enforce `No Evidence, No Pass`.
 - Clean Review: reviewer input is limited to spec, diff, tests, evidence, rules, and policies.
+- Automatic Review Engine: OpenCodeReview runs in a separate read-only process for `normal`, `feature`, and `high-risk` workflows.
 - Trace/Replay: `timeline.ndjson` is append-only and replayable by `scripts/harness_runtime.py replay`.
 
 ## Runtime CLI
@@ -30,6 +31,21 @@ python scripts/check-security/check_security.py . --json
 python scripts/check-review-pass/check_review_pass.py review.md --json
 python scripts/check-test-coverage/check_test_coverage.py coverage.json --json
 ```
+
+## Automatic code review
+
+```bash
+python scripts/run-code-review/run_code_review.py --repo . --preflight
+python scripts/run-code-review/run_code_review.py --repo . --task-id FEAT-001 --workflow feature \
+  --spec .harness/features/FEAT-001/TECH_SPEC.md \
+  --evidence style=.harness/features/FEAT-001/evidence/style.json \
+  --evidence security=.harness/features/FEAT-001/evidence/security.json \
+  --evidence test=.harness/features/FEAT-001/evidence/tests.json
+python scripts/check-review-pass/check_review_pass.py review.md --workflow feature \
+  --engine-evidence .harness/features/FEAT-001/evidence/review/review-evidence.json --json
+```
+
+See [OpenCodeReview Integration](./open-code-review-integration.md) for provider setup, fallback behavior, and security boundaries.
 
 ## Exit Codes
 

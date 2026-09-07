@@ -48,6 +48,15 @@ class RuntimeContractTests(unittest.TestCase):
             ["style_gate", "security_gate", "unit_gate"],
         )
 
+    def test_nontrivial_graphs_use_automatic_review_engine(self) -> None:
+        for workflow in ["normal", "feature", "high-risk"]:
+            graph = load_graph(workflow, ROOT / "runtime" / "graphs")
+            node = graph["nodes"]["review_engine"]
+            self.assertEqual("open-code-review", node["engine"])
+            self.assertTrue(node["automatic"])
+            self.assertTrue(node["clean_context"])
+            self.assertIn("review", next_targets(graph, "review_engine", "FAIL"))
+
     def test_feature_memory_state_validates(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             base = ensure_feature_memory("FEAT-1", "demo goal", "feature", root=temp)
