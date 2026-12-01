@@ -4,9 +4,9 @@
 >
 > v2.0 起，框架从「文档驱动」升级为「可执行的 Harness Runtime」：规则不再只是写在 Markdown 里的约定，而是由真实脚本与状态机强制执行。
 
-![version](https://img.shields.io/badge/version-2.3.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
+![version](https://img.shields.io/badge/version-2.3.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
 
-> **当前版本：v2.3.1** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
+> **当前版本：v2.3.2** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
 
 ## 🎯 项目定位
 
@@ -166,7 +166,7 @@ python scripts/run-code-review/run_code_review.py --repo . --task-id FEAT-001 --
   --evidence test=.harness/features/FEAT-001/evidence/tests.json
 ```
 
-专项安全审查交付发现。只有用户明确要求开发具体安全功能时，才实施该项改动并验证对合法业务的影响。详见 [集成与配置说明](./docs/open-code-review-integration.md)。
+专项安全审查交付发现。涉及安全逻辑或生效配置的改动，必须先取得真人对具体改动的明确同意，再实施并验证业务影响。详见 [集成与配置说明](./docs/open-code-review-integration.md)。
 
 ## 🚦 门禁快速上手
 

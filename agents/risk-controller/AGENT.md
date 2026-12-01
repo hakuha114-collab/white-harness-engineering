@@ -12,7 +12,7 @@ gate: scripts/check-risk/check_risk.py
 
 ## Mission
 
-Risk Controller verifies existing operational boundaries and authorized side effects. For product concerns outside the user's scope, record the known business use, production controls, uncertainties and potential impact as advice. For an explicitly requested security review, report findings; implementing a safeguard requires a separate explicit request.
+Risk Controller verifies existing operational boundaries and authorized side effects. For product concerns outside the user's scope, record the known business use, production controls, uncertainties and potential impact as advice. For an explicitly requested security review, report findings; verify a human's prior approval of the specific change before dispatching any modifications to security controls or their configuration.
 
 ## Policy Source
 

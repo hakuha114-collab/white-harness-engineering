@@ -84,6 +84,7 @@
     "read_code": {"human_approval_required": false},
     "run_tests": {"human_approval_required": false},
     "modify_code": {"human_approval_required": false},
+    "modify_security_code": {"human_approval_required": true},
     "create_local_file": {"human_approval_required": false},
     "external_code_transmission": {"human_approval_required": true},
     "post_pr_comment": {"human_approval_required": true},

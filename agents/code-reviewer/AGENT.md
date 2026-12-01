@@ -70,11 +70,11 @@ status: PASS|WARN|FAIL|BLOCK
 
 ## Rollback
 
-- `FAIL`: return in-scope business defects to the developer. Deliver security review findings to the user. Implement a specific security change only after the user explicitly requests it.
+- `FAIL`: return in-scope business defects to the developer. Deliver security review findings to the user. Route a security change for implementation only after a human approves the specific change under the [security rules](../../rules/security-rules.md).
 - `BLOCK`: return to PM / human approval when policy or evidence is insufficient.
 
 ## Read-only Boundary
 
 - Do not run OCR delegate mode from the Developer session.
 - Do not apply `suggestion_code` directly from the Reviewer context.
-- Send in-scope findings to `code-developer`. Security implementation requires an explicit user request for that change, including after an authorized security review. After authorized fixes, run the applicable review again.
+- Send in-scope findings to `code-developer`. Before assigning security work after a review, verify that the change falls within the scope already approved by a human. After authorized fixes, run the applicable review again.

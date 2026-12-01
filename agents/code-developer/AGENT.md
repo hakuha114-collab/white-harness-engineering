@@ -39,12 +39,14 @@ prev_agent: risk-controller
 
 1. 读取设计文档和 SPEC 文档
 2. 读取相关 Rule（`rules/coding-standards.md`, `rules/security-rules.md`）
+   涉及安全逻辑或生效配置时，将这一步列为 `modify_security_code`。首次编辑前按[安全规则](../../rules/security-rules.md)逐项核对批准人和具体范围。未获同意时暂缓这部分修改，继续独立的业务工作。
 3. 确认开发环境和依赖就绪
 4. 创建功能分支（`feature/task-xxx`）
 
 ### 编码中
 
 1. 严格按设计文档实现，不自行发挥
+   实现中首次发现要调整安全行为，或需要改变已批准的范围时，先取得对应的人工同意。
 2. 每完成一个小功能点，立即编写对应单元测试
 3. 代码风格符合 Lint 规则
 4. 关键逻辑添加注释
@@ -54,7 +56,7 @@ prev_agent: risk-controller
 
 1. 运行全部测试，确认通过
 2. 运行 Lint 检查，修复所有错误
-3. 仅在用户明确要求安全审查时运行授权范围内的检查。发现额外风险只提示；用户明确要求安全开发后才实现相应代码。
+3. 仅在用户明确要求安全审查时运行授权范围内的检查。发现额外风险只提示。
 4. 更新相关文档
 5. 提交代码，Commit 消息符合 Conventional Commits
 

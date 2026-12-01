@@ -9,6 +9,7 @@ from pathlib import Path
 
 from runtime.gates import check_spec, finalize_result
 from runtime.graph import load_graph, next_targets
+from runtime.policy import blocked_without_approval, load_policies
 from runtime.router import route_task
 from runtime.state import ensure_feature_memory, load_state, validate_task_state
 from runtime.status import STATUS_EXIT_CODES
@@ -33,6 +34,23 @@ class RuntimeContractTests(unittest.TestCase):
 
     def test_exit_code_contract(self) -> None:
         self.assertEqual(STATUS_EXIT_CODES, {"PASS": 0, "FAIL": 1, "WARN": 2, "BLOCK": 3})
+
+    def test_security_code_changes_require_their_own_approval(self) -> None:
+        policies = load_policies(ROOT / "rules/policies.yaml")
+        security_change = "modify_security_code"
+        effects = ["modify_code", security_change]
+        for approvals in (
+            [],
+            [{"effect": security_change, "status": "REQUESTED"}],
+            [{"effect": security_change, "status": "REJECTED"}],
+            [{"effect": "modify_code", "status": "APPROVED"}],
+            [{"effect": "security_review", "status": "APPROVED"}],
+            [{"effect": "git_push", "status": "APPROVED"}],
+        ):
+            with self.subTest(approvals=approvals):
+                self.assertEqual(blocked_without_approval(effects, approvals, policies), [security_change])
+        approved = [{"effect": security_change, "status": "APPROVED"}]
+        self.assertEqual(blocked_without_approval(effects, approved, policies), [])
 
     def test_no_evidence_no_pass(self) -> None:
         result = finalize_result(

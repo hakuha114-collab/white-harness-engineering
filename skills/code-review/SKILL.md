@@ -52,7 +52,7 @@ scripts:
 运行自动化脚本：
 
 1. `scripts/check-code-style/` — 代码风格校验
-2. 仅在用户明确要求安全审查时，先确认生产已有的防护和实际业务场景，再向 `scripts/check-security/check_security.py` 传入 `--security-review-requested`，验证约定范围。普通审查里偶然发现的风险只提示；相应代码修改须由用户明确要求。
+2. 仅在用户明确要求安全审查时，先确认生产已有的防护和实际业务场景，再向 `scripts/check-security/check_security.py` 传入 `--security-review-requested`，验证约定范围。普通审查里偶然发现的风险只提示。修改安全代码或配置前须按[安全规则](../../rules/security-rules.md)核对具体改动的人工批准。
 
 ### Step 3: 按授权范围选择评审方式
 
@@ -112,7 +112,7 @@ python scripts/check-review-pass/check_review_pass.py <REVIEW_REPORT> \
 外部引擎实际运行后，验收命令再附加 `--security-review-requested --engine-evidence <REVIEW_EVIDENCE_JSON>`。
 
 - **通过**: 范围内的验收项通过后移交测试。
-- **不通过**: 将本次业务范围内需要修改的问题回退开发。专项安全审查发现先交付用户，只有用户明确要求开发相应改动才派发实现任务。
+- **不通过**: 将本次业务范围内需要修改的问题回退开发。专项安全审查发现先交付用户，只有已获人工明确同意的具体改动才可派发实现任务。
 - **有条件通过**: 仅有 SHOULD/NICE 项 → 标记后推进，由 PM 决策
 
 ### Step 7: 沉淀

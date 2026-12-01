@@ -53,7 +53,7 @@ Only when OpenCodeReview was selected for an authorized review, its failures fal
 
 ## Rollback
 
-An in-scope business `FAIL` follows the edge mapping back to the responsible node. Security findings go to the user. Implementing a security fix requires an explicit request for that change. If `rollback_count` exceeds `budget.max_rollbacks`, the runtime sets status to `BLOCKED` and moves to human approval.
+An in-scope business `FAIL` follows the edge mapping back to the responsible node. Security findings go to the user. Verify prior human approval for the specific security change before any implementation or rework, as required by the [security rules](../rules/security-rules.md). If `rollback_count` exceeds `budget.max_rollbacks`, the runtime sets status to `BLOCKED` and moves to human approval.
 
 ## Checkpoint / Resume
 
