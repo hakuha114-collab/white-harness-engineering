@@ -44,9 +44,11 @@ python scripts/check-spec/check_spec.py SPEC.md \
 ```
 
 ```bash
-python scripts/check-security/check_security.py . \
-  --json --output .harness/features/FEAT-001/evidence/security.json
+python scripts/check-code-style/check_code_style.py . \
+  --json --output .harness/features/FEAT-001/evidence/style.json
 ```
+
+Run dedicated security checks only for an explicit security review. For ordinary development, keep discovered risks advisory and continue the business checks.
 
 ## 4. Follow Exit Codes
 
@@ -64,8 +66,10 @@ The reviewer must not read Developer reasoning or chat history. Provide only:
 - SPEC / TECH_SPEC
 - diff and relevant code
 - tests and evidence
-- rules and policies
+- rules, policies, and the scope authorized by the user
 - repository map entries
+
+Ordinary reviews use the built-in reviewer. OpenCodeReview is eligible only for an explicit security review within the agreed scope, when the user permits the engine and existing transfer permissions apply. Security code changes require their own explicit request.
 
 ## 6. Replay Or Resume
 

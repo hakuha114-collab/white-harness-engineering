@@ -7,18 +7,23 @@
     "plan": {"agent": "requirement-analyzer", "gate": "check-spec", "checkpoint": true},
     "implement": {"agent": "code-developer", "checkpoint": true},
     "style_gate": {"gate": "check-code-style"},
-    "security_gate": {"gate": "check-security"},
+    "security_gate": {"gate": "check-security", "request_flag": "--security-review-requested", "default": "not_requested", "rollback_limit_target": "security_hold"},
+    "security_findings": {"agent": "risk-controller", "checkpoint": true, "action": "report_only", "rollback_limit_target": "security_hold"},
+    "security_hold": {"agent": "risk-controller", "action": "report_blocker_and_stop", "terminal_status": "BLOCKED"},
     "test": {"agent": "test-validator", "gate": "check-test-coverage"},
     "review_engine": {
       "runner": "scripts/run-code-review/run_code_review.py",
       "engine": "open-code-review",
       "automatic": true,
+      "external_run_when": "security_review_requested_and_engine_enabled",
+      "request_flag": "--security-review-requested",
+      "rollback_limit_target": "security_hold",
       "clean_context": true,
       "checkpoint": true
     },
-    "review": {"agent": "code-reviewer", "gate": "check-review-pass", "clean_context": true},
+    "review": {"agent": "code-reviewer", "gate": "check-review-pass", "clean_context": true, "request_flag": "--security-review-requested", "block_limit_target": "security_hold"},
     "human_approval": {"policy": "side_effect_policy", "checkpoint": true},
-    "review_approval": {"policy": "review_engine_exception", "checkpoint": true},
+    "review_approval": {"policy": "review_engine_exception", "checkpoint": true, "rollback_limit_target": "security_hold"},
     "deliver": {"agent": "project-recorder", "checkpoint": true}
   },
   "edges": [
@@ -31,8 +36,10 @@
     {"from": "style_gate", "on": "WARN", "to": "security_gate"},
     {"from": "style_gate", "on": "FAIL", "to": "implement"},
     {"from": "security_gate", "on": "PASS", "to": "test"},
-    {"from": "security_gate", "on": "FAIL", "to": "implement"},
-    {"from": "security_gate", "on": "BLOCK", "to": "human_approval"},
+    {"from": "security_gate", "on": "WARN", "to": "test"},
+    {"from": "security_gate", "on": "FAIL", "to": "security_findings"},
+    {"from": "security_gate", "on": "BLOCK", "to": "security_hold"},
+    {"from": "security_findings", "on": "PASS", "to": "test"},
     {"from": "test", "on": "PASS", "to": "review_engine"},
     {"from": "test", "on": "WARN", "to": "review_engine"},
     {"from": "test", "on": "FAIL", "to": "implement"},
@@ -47,7 +54,7 @@
     {"from": "human_approval", "on": "PASS", "to": "implement"},
     {"from": "human_approval", "on": "FAIL", "to": "plan"},
     {"from": "review_approval", "on": "PASS", "to": "review_engine"},
-    {"from": "review_approval", "on": "FAIL", "to": "implement"},
+    {"from": "review_approval", "on": "FAIL", "to": "security_hold"},
     {"from": "deliver", "on": "PASS", "to": "done"}
   ]
 }

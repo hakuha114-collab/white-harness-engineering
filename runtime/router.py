@@ -11,6 +11,8 @@ HIGH_RISK_EFFECTS = {"prod_deploy", "db_migration", "secret_rotation", "delete_r
 def route_task(task: dict[str, Any]) -> str:
     risk = str(task.get("risk_level", "normal")).lower()
     task_type = str(task.get("task_type", "normal")).lower()
+    if task_type == "security-review":
+        return "security-review"
     side_effects = {str(item).lower() for item in task.get("side_effects", [])}
     changed_files = int(task.get("changed_files", 0) or 0)
 

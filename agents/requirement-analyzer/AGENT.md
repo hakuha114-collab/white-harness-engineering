@@ -85,4 +85,4 @@ message:
 ## 关联 Rules
 
 - `rules/coding-standards.md` — 了解团队规范
-- `rules/security-rules.md` — 识别安全相关需求
+- `rules/security-rules.md` — 按用户明确要求区分安全审查和安全功能开发；在普通需求中记录已知风险和业务背景，通用建议不得转为业务限制。

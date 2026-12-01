@@ -7,7 +7,7 @@
 ```yaml
 name: code-review
 version: 2.3.0
-description: 全维度校验代码规范、逻辑漏洞、性能隐患、安全bug，做好技术质量收口
+description: 审查代码规范、功能逻辑和性能，按用户明确授权追加安全审查
 trigger:
   - "代码审查"
   - "code review"
@@ -34,7 +34,7 @@ rules:
   - rules/prohibited-actions.md
 scripts:
   - scripts/check-code-style/
-  - scripts/check-security/
+  - scripts/check-security/  # 仅在用户明确要求安全审查时执行
   - scripts/run-code-review/
   - scripts/check-review-pass/
 ```
@@ -52,23 +52,24 @@ scripts:
 运行自动化脚本：
 
 1. `scripts/check-code-style/` — 代码风格校验
-2. `scripts/check-security/` — 安全合规校验
+2. 仅在用户明确要求安全审查时，先确认生产已有的防护和实际业务场景，再向 `scripts/check-security/check_security.py` 传入 `--security-review-requested`，验证约定范围。普通审查里偶然发现的风险只提示；相应代码修改须由用户明确要求。
 
-### Step 3: 自动运行 OpenCodeReview
+### Step 3: 按授权范围选择评审方式
 
-`normal`、`feature`、`high-risk` 审查必须自动执行，不需要用户再次指定：
+普通代码评审使用内置评审器，直接进入 Step 4。用户明确要求安全审查、允许使用外部引擎且满足现有传输授权时，才在适用的工作流按下面的命令调用 OpenCodeReview。用户要求跳过时使用内置评审器。
 
 ```bash
 python scripts/run-code-review/run_code_review.py \
   --repo <PROJECT_ROOT> \
   --task-id <TASK_ID> \
-  --workflow <WORKFLOW> \
+  --workflow <WORKFLOW> --security-review-requested \
   --spec <TECH_SPEC> \
   --evidence style=<STYLE_JSON> \
   --evidence security=<SECURITY_JSON> \
   --evidence test=<TEST_JSON>
 ```
 
+以下仅适用于选用外部引擎的安全审查。
 - 分支或 PR 审查应追加 `--from <BASE> --to <HEAD>`；单提交使用 `--commit <SHA>`。
 - 保存输出的 `review-evidence.json` 路径。
 - `WARN` 时仅 normal/feature 可转内置净上下文 Review；high-risk 必须 BLOCK。
@@ -82,7 +83,7 @@ python scripts/run-code-review/run_code_review.py \
 |------|--------|
 | 功能正确性 | 逻辑正确、边界处理、异常处理 |
 | 代码质量 | 可读性、可维护性、DRY、SOLID |
-| 安全合规 | 注入风险、认证授权、数据安全 |
+| 安全合规（仅按用户明确要求） | 结合业务和生产现有控制，核对已授权的审查项 |
 | 测试覆盖 | 单元测试、边界测试、异常测试 |
 | 架构一致 | 分层正确、依赖方向、模块边界 |
 
@@ -103,15 +104,15 @@ python scripts/run-code-review/run_code_review.py \
 ```bash
 python scripts/check-review-pass/check_review_pass.py <REVIEW_REPORT> \
   --workflow <WORKFLOW> \
-  --engine-evidence <REVIEW_EVIDENCE_JSON> \
   --evidence <STYLE_JSON> \
-  --evidence <SECURITY_JSON> \
   --evidence <TEST_JSON> \
   --json
 ```
 
-- **通过**: 无 MUST 项 → 移交测试验收 Agent
-- **不通过**: 有 MUST 项 → 回退开发执行 Agent，附修改建议
+外部引擎实际运行后，验收命令再附加 `--security-review-requested --engine-evidence <REVIEW_EVIDENCE_JSON>`。
+
+- **通过**: 范围内的验收项通过后移交测试。
+- **不通过**: 将本次业务范围内需要修改的问题回退开发。专项安全审查发现先交付用户，只有用户明确要求开发相应改动才派发实现任务。
 - **有条件通过**: 仅有 SHOULD/NICE 项 → 标记后推进，由 PM 决策
 
 ### Step 7: 沉淀

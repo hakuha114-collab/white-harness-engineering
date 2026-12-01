@@ -30,7 +30,7 @@ workflow:
                               [开发执行Agent] ── 修复 Bug
                                      │
                                      │ 产出: 修复代码 + 回归测试
-                                     │ 门禁: check-code-style + check-security
+                                     │ 门禁: check-code-style（仅按用户明确要求追加安全审查）
                                      ▼
                               [代码审查Agent] ── 审查修复
                                      │

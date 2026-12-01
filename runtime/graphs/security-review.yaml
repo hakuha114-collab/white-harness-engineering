@@ -1,0 +1,22 @@
+{
+  "id": "security-review",
+  "version": "2.3.0",
+  "description": "Read-only security review explicitly requested by the user.",
+  "rollback_limit_target": "review_blocked",
+  "nodes": {
+    "start": {"agent": "pm-dispatcher", "action": "confirm_requested_scope"},
+    "security_gate": {"gate": "check-security", "request_flag": "--security-review-requested"},
+    "review_report": {"agent": "code-reviewer", "action": "read_only_review_and_report"},
+    "not_requested": {"action": "report_review_not_performed"},
+    "review_blocked": {"agent": "risk-controller", "action": "report_blocker_and_stop", "terminal_status": "BLOCKED"}
+  },
+  "edges": [
+    {"from": "start", "on": "PASS", "to": "security_gate"},
+    {"from": "security_gate", "on": "PASS", "to": "review_report"},
+    {"from": "security_gate", "on": "FAIL", "to": "review_report"},
+    {"from": "security_gate", "on": "BLOCK", "to": "review_report"},
+    {"from": "security_gate", "on": "WARN", "to": "not_requested"},
+    {"from": "review_report", "on": "PASS", "to": "done"},
+    {"from": "not_requested", "on": "PASS", "to": "done"}
+  ]
+}

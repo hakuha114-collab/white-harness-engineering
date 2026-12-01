@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from runtime.io import write_json
 from runtime.review_engine import (
@@ -11,10 +15,13 @@ from runtime.review_engine import (
     artifact_record,
     assess_review_evidence,
     build_ocr_command,
+    engine_required,
     existing_input_kinds,
     load_review_config,
     normalize_ocr_result,
     record_review_run,
+    required_input_kinds,
+    run_open_code_review,
     sanitize_ocr_output,
 )
 from runtime.state import ensure_feature_memory, load_state
@@ -163,6 +170,67 @@ class ReviewEngineTests(unittest.TestCase):
             state = load_state(repo / ".harness" / "features" / "TEST-1" / "state.json")
             self.assertEqual("complete", state["review_runs"][0]["status"])
             self.assertEqual("PASS", state["evidence"]["review-engine"]["status"])
+
+    def test_security_review_requires_request_even_with_legacy_project_config(self) -> None:
+        config = load_review_config()
+        for workflow in ("normal", "feature", "high-risk"):
+            with self.subTest(workflow=workflow):
+                config["required_context_evidence"][workflow] = ["spec", "security", "test"]
+                self.assertFalse(engine_required(config, workflow))
+                self.assertTrue(engine_required(config, workflow, security_review_requested=True))
+                self.assertEqual(["spec", "test"], required_input_kinds(config, workflow))
+                self.assertEqual(["spec", "test", "security"], required_input_kinds(
+                    config, workflow, security_review_requested=True))
+        config["automatic"] = False
+        self.assertFalse(engine_required(config, "feature", security_review_requested=True))
+
+    def test_ordinary_cli_routes_to_builtin_without_collecting_or_transmitting_evidence(self) -> None:
+        cli = Path(__file__).resolve().parents[1] / "scripts" / "run-code-review" / "run_code_review.py"
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            result = subprocess.run(
+                [sys.executable, "-B", str(cli), "--repo", str(repo), "--workflow", "high-risk"],
+                capture_output=True, text=True, check=True,
+            )
+            payload = json.loads(result.stdout)
+            self.assertEqual("builtin", payload["engine"])
+            self.assertEqual("skipped", payload["external_review"])
+            self.assertEqual("read_only_clean_context_review", payload["next_action"])
+            with self.assertRaisesRegex(ValueError, "review scope"):
+                run_open_code_review(repo=repo, task_id="TEST-1", workflow_id="high-risk")
+            self.assertFalse(list(repo.iterdir()))
+
+            override = repo / ".white-harness" / "review-engines.yaml"
+            override.parent.mkdir()
+            override.write_text("{invalid", encoding="utf-8")
+            base = [sys.executable, "-B", str(cli), "--repo", str(repo)]
+            ordinary = subprocess.run(base, capture_output=True, text=True, check=True)
+            self.assertEqual("skipped", json.loads(ordinary.stdout)["external_review"])
+            requested = subprocess.run([*base, "--security-review-requested"], capture_output=True, text=True)
+            self.assertNotEqual(0, requested.returncode)
+            self.assertEqual("BLOCK", json.loads(requested.stdout)["status"])
+
+    def test_requested_review_checks_security_evidence_and_existing_provider_approval(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            source = repo / "evidence.txt"
+            source.write_text("scoped test evidence", encoding="utf-8")
+            cfg = repo / "review.json"
+            write_json(cfg, {"security": {"external_code_transmission_approved": False}})
+            inputs = [(kind, source) for kind in ("style", "test")]
+            with patch("runtime.review_engine.source_identity", return_value={"mode": "workspace"}), \
+                 patch("runtime.review_engine.resolve_ocr_executable") as resolve:
+                for kinds, status, reason in (
+                    (inputs, "FAIL", "security"),
+                    (inputs + [("security", source)], "BLOCK", "external code transmission"),
+                ):
+                    doc, actual = run_open_code_review(
+                        repo=repo, task_id="TEST-1", workflow_id="feature", config_path=cfg,
+                        security_review_requested=True, spec=source, evidence=kinds,
+                    )
+                    self.assertEqual(status, actual)
+                    self.assertIn(reason, doc["execution"]["reason"])
+                resolve.assert_not_called()
 
     def test_project_config_is_merged_with_defaults(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

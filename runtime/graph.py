@@ -34,15 +34,21 @@ def next_targets(graph: dict[str, Any], node_id: str, status: str) -> list[str]:
 
 
 def transition_state(state: dict[str, Any], graph: dict[str, Any], status: str) -> dict[str, Any]:
+    status = normalize_status(status)
     current = state.get("current_node", "start")
+    node = graph.get("nodes", {}).get(current, {})
+    if "terminal_status" in node:
+        state["status"] = node["terminal_status"]
+        return state
     targets = next_targets(graph, current, status)
-    if normalize_status(status) in {"FAIL", "BLOCK"}:
+    if status in {"FAIL", "BLOCK"}:
         state["rollback_count"] = int(state.get("rollback_count", 0)) + 1
 
     max_rollbacks = int(state.get("budget", {}).get("max_rollbacks", 3))
     if state.get("rollback_count", 0) > max_rollbacks:
         state["status"] = "BLOCKED"
-        state["current_node"] = "human_approval"
+        fallback = node.get("rollback_limit_target", graph.get("rollback_limit_target", "human_approval"))
+        state["current_node"] = node.get("block_limit_target", fallback) if status == "BLOCK" else fallback
         return state
 
     if not targets:
@@ -50,5 +56,5 @@ def transition_state(state: dict[str, Any], graph: dict[str, Any], status: str) 
         return state
 
     state["current_node"] = targets[0] if len(targets) == 1 else "fan_out:" + ",".join(targets)
-    state["status"] = "RUNNING"
+    state["status"] = graph.get("nodes", {}).get(state["current_node"], {}).get("terminal_status", "RUNNING")
     return state

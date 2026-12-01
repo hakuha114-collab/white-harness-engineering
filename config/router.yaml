@@ -4,6 +4,11 @@
     "default": "normal",
     "rules": [
       {
+        "id": "explicit-read-only-security-review",
+        "when": {"task_type_any": ["security-review"]},
+        "workflow": "security-review"
+      },
+      {
         "id": "high-risk-side-effect",
         "when": {"side_effects_any": ["prod_deploy", "db_migration", "secret_rotation", "delete_resource"]},
         "workflow": "high-risk"

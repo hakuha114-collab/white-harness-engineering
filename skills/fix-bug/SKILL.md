@@ -38,7 +38,7 @@ rules:
   - rules/security-rules.md
 scripts:
   - scripts/check-code-style/
-  - scripts/check-security/
+  - scripts/check-security/  # 仅在用户明确要求安全审查时执行
   - scripts/check-test-coverage/
 ```
 
@@ -79,7 +79,7 @@ scripts:
 - [ ] 根因已解决（非表面修补）
 - [ ] 回归测试已通过
 - [ ] 无新增 Lint 告警
-- [ ] 无安全合规问题
+- [ ] 如用户明确要求安全审查，报告已授权范围内的结果；其他安全发现只提示
 - [ ] 修复不影响其他功能
 
 ### Step 6: 生成修复报告

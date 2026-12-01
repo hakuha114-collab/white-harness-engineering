@@ -1,22 +1,17 @@
 # OpenCodeReview Integration
 
-White Harness 2.3.0 uses Alibaba OpenCodeReview as an automatic review engine. It does not replace the White Harness reviewer, evidence gate, risk policy, or rollback graph.
+White Harness uses its built-in reviewer for ordinary changes. OpenCodeReview also checks security and is eligible only when the user explicitly requests a security review within an agreed scope.
 
-## Automatic behavior
+## Review selection
 
-- `normal`, `feature`, and `high-risk` workflows automatically run OpenCodeReview before the clean-context White Harness reviewer.
-- `trivial` workflows keep the built-in lightweight review and do not start the external engine.
-- The user does not need to mention OpenCodeReview in each request.
-- OpenCodeReview always runs in standalone, read-only mode. White Harness never passes `--delegate` or an auto-fix option.
-- The final review decision comes from the White Harness evidence gate, not from the OpenCodeReview process exit code alone.
-
-The executable graph is:
+- For ordinary reviews at any risk level, use the built-in reviewer. An observed risk may be reported as advice.
+- For an explicit security review, the `normal`, `feature`, and `high-risk` workflows may select OpenCodeReview if permitted for this project and provider. An instruction to skip OpenCodeReview takes precedence. The `trivial` workflow keeps its built-in reviewer.
+- OpenCodeReview runs in standalone read-only mode. Approval to review does not authorize implementing a finding.
+- The White Harness evidence gate makes the final review decision.
 
 ```text
-implementation -> deterministic test/security/style gates
-               -> OpenCodeReview (separate process)
-               -> clean-context White Harness reviewer
-               -> evidence-based review gate
+implementation -> test/style gates -> built-in clean-context review -> review gate
+explicit security review with permitted external engine -> external evidence -> clean-context review -> review gate
 ```
 
 ## Installation
@@ -49,18 +44,20 @@ Preflight deliberately reports connectivity as `NOT_TESTED`; it only confirms ex
 
 ## Run manually
 
-Automatic workflows call the same runner below:
+For an explicitly requested security review using the approved external engine:
 
 ```powershell
 python scripts/run-code-review/run_code_review.py `
   --repo . `
   --task-id FEAT-001 `
-  --workflow feature `
+  --workflow feature --security-review-requested `
   --spec .harness/features/FEAT-001/TECH_SPEC.md `
   --evidence style=.harness/features/FEAT-001/evidence/style.json `
   --evidence security=.harness/features/FEAT-001/evidence/security.json `
   --evidence test=.harness/features/FEAT-001/evidence/tests.json
 ```
+
+Supply security evidence within the requested review scope. Pass the same review flag and the resulting engine evidence to the review gate when the external engine ran.
 
 The runner freezes a clean input manifest, starts OpenCodeReview in a separate process, removes model reasoning from persisted output, and writes normalized evidence to:
 
@@ -76,7 +73,7 @@ It also appends a summary to `state.json.review_runs` and `timeline.ndjson`.
 
 ## Gate policy
 
-`No Evidence, No Pass` applies to the review engine:
+For a requested security review that selects the external engine, the gate evaluates its evidence:
 
 - Complete coverage, a recognized manifest, matching frozen input, valid artifact hashes, and no open high or critical findings are required for `PASS`.
 - A partial or unavailable engine produces `WARN` in `normal` and `feature`, and requires the built-in reviewer fallback.

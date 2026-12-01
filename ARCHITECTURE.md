@@ -19,7 +19,7 @@ User Intent
 
 | Component | Path | Purpose |
 | --- | --- | --- |
-| Router | `runtime/router.py`, `config/router.yaml` | Select `trivial`, `normal`, `feature`, or `high-risk`. |
+| Router | `runtime/router.py`, `config/router.yaml` | Select the applicable development graph or the explicit read-only `security-review` graph. |
 | Graph | `runtime/graph.py`, `runtime/graphs/*.yaml` | Define nodes, edges, rollback, checkpoint, fan-out/fan-in. |
 | State | `runtime/state.py`, `runtime/schema/task_state.schema.json` | Persist cross-agent machine state. |
 | Policy | `runtime/policy.py`, `rules/policies.yaml` | Evaluate rule levels and side-effect approvals. |
@@ -62,7 +62,7 @@ The reviewer is isolated from Developer reasoning and chat history. It receives 
 - rules and policies
 - repository map entries
 
-For `normal`, `feature`, and `high-risk` workflows, `scripts/run-code-review/run_code_review.py` first invokes OpenCodeReview in a separate read-only process. The adapter freezes the accepted inputs, strips model reasoning from stored output, normalizes coverage and findings, and records artifact hashes. The White Harness reviewer then independently evaluates the diff and OpenCodeReview evidence; the external engine never owns the final gate decision.
+Ordinary work uses the independent built-in reviewer. For an explicitly requested security review, the runner can invoke a configured read-only external engine when permitted. The adapter freezes the accepted inputs, strips model reasoning from stored output, normalizes coverage and findings, and records artifact hashes. The White Harness reviewer then independently evaluates the diff and OpenCodeReview evidence; the external engine never owns the final gate decision.
 
 See `docs/open-code-review-integration.md` and `config/review-engines.yaml` for the executable contract and fallback policy.
 

@@ -24,7 +24,7 @@
 - Design gate:
 - Risk gate:
 - Style gate:
-- Security gate:
+<!-- Include a security gate only for a security review explicitly requested by the user. Ordinary work records observed risks as advice. -->
 - Test gate:
 - Clean-context review:
 

@@ -39,21 +39,21 @@ Feature and high-risk graphs fan out after implementation:
 ```text
 implement
   -> style_gate
-  -> security_gate
+  -> security_gate (only on an explicit user request for a security review)
   -> unit_or_coverage_gate
   -> verify_merge
-  -> OpenCodeReview
+  -> OpenCodeReview (only for a requested security review with a permitted external engine)
   -> clean-context reviewer
   -> review evidence gate
 ```
 
-Each branch writes gate evidence. `verify_merge` is the fan-in barrier; OpenCodeReview receives only the frozen spec, diff, gate evidence, rules, and repository context. The graph may only advance when all required evidence exists.
+Each active branch writes its gate evidence. `verify_merge` joins the checks required for this task. Ordinary work proceeds with the built-in reviewer and its business evidence. When the external engine is used it receives only the frozen spec, diff, authorized gate evidence, rules, and repository context.
 
-OpenCodeReview failures fall back to the built-in reviewer with `WARN` for `normal` and `feature`. A `high-risk` workflow routes incomplete or unavailable OpenCodeReview execution to human approval with `BLOCK`.
+Only when OpenCodeReview was selected for an authorized review, its failures fall back to the built-in reviewer with `WARN` for `normal` and `feature`. A `high-risk` workflow routes incomplete or unavailable OpenCodeReview execution to human approval with `BLOCK`.
 
 ## Rollback
 
-`FAIL` follows the edge mapping back to the responsible node. If `rollback_count` exceeds `budget.max_rollbacks`, the runtime sets status to `BLOCKED` and moves to human approval.
+An in-scope business `FAIL` follows the edge mapping back to the responsible node. Security findings go to the user. Implementing a security fix requires an explicit request for that change. If `rollback_count` exceeds `budget.max_rollbacks`, the runtime sets status to `BLOCKED` and moves to human approval.
 
 ## Checkpoint / Resume
 

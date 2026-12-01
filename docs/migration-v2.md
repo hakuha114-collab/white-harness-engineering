@@ -21,8 +21,8 @@ For feature and high-risk work, create task memory first:
 python scripts/harness_runtime.py init --task-id FEAT-001 --goal "Describe goal" --workflow feature
 ```
 
-For gate results, use JSON output and store it under the feature evidence directory:
+Store gate results under the feature evidence directory. An ordinary feature records style and test results. Dedicated security checks require an explicit request for security review.
 
 ```bash
-python scripts/check-security/check_security.py . --json --output .harness/features/FEAT-001/evidence/security.json
+python scripts/check-code-style/check_code_style.py . --json --output .harness/features/FEAT-001/evidence/style.json
 ```

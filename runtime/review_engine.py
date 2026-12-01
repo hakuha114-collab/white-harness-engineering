@@ -63,9 +63,13 @@ def load_review_config(path: str | Path | None = None) -> dict[str, Any]:
     return merge(base, override)
 
 
-def engine_required(config: dict[str, Any], workflow_id: str) -> bool:
+def engine_required(
+    config: dict[str, Any], workflow_id: str, *, security_review_requested: bool = False
+) -> bool:
+    # The pinned CLI has no verified business-only review mode. Use the built-in reviewer for that scope.
     return bool(
-        config.get("automatic")
+        security_review_requested
+        and config.get("automatic")
         and config.get("default_engine") == "open-code-review"
         and workflow_id in config.get("enabled_workflows", [])
         and config.get("open_code_review", {}).get("enabled")
@@ -76,8 +80,14 @@ def fallback_status(config: dict[str, Any], workflow_id: str) -> str:
     return "BLOCK" if config.get("fallback", {}).get(workflow_id) == "block" else "WARN"
 
 
-def required_input_kinds(config: dict[str, Any], workflow_id: str) -> list[str]:
-    return list(config.get("required_context_evidence", {}).get(workflow_id, []))
+def required_input_kinds(
+    config: dict[str, Any], workflow_id: str, *, security_review_requested: bool = False
+) -> list[str]:
+    configured = config.get("required_context_evidence", {}).get(workflow_id, [])
+    kinds = [kind for kind in configured if kind != "security"]
+    if security_review_requested:
+        kinds.append("security")
+    return kinds
 
 
 def external_transmission_approved(config: dict[str, Any]) -> bool:
@@ -298,6 +308,8 @@ def write_review_background(
         f"Task: {context['task_id']}\nWorkflow: {context['workflow_id']}\n",
         "Use this context only as requirements and deterministic gate evidence. Review the repository diff independently.\n",
     ]
+    if context.get("security_review_requested"):
+        sections.append("Perform the requested read-only security review within the user's stated scope. Report findings for the user's decision. Do not implement fixes.\n")
     remaining = max_bytes
     for item in context.get("inputs", []):
         if not isinstance(item, dict) or not item.get("exists"):
@@ -751,9 +763,12 @@ def run_open_code_review(
     evidence: Iterable[tuple[str, str | Path]] = (),
     output_dir: str | Path | None = None,
     config_path: str | Path | None = None,
+    security_review_requested: bool = False,
 ) -> tuple[dict[str, Any], str]:
     repository = Path(repo).resolve()
     config = load_review_config(config_path)
+    if not engine_required(config, workflow_id, security_review_requested=security_review_requested):
+        raise ValueError("external review is not selected for this task's review scope")
     settings = config.get("open_code_review", {})
     destination = Path(output_dir).resolve() if output_dir else repository / ".harness" / "features" / task_id / "evidence" / "review"
     try:
@@ -780,9 +795,10 @@ def run_open_code_review(
         evidence=evidence,
         workspace_excludes=workspace_excludes,
     )
+    context["security_review_requested"] = security_review_requested
     write_json(context_path, context)
     expected_version = str(settings.get("expected_version", ""))
-    required_inputs = required_input_kinds(config, workflow_id)
+    required_inputs = required_input_kinds(config, workflow_id, security_review_requested=security_review_requested)
     missing_inputs = sorted(set(required_inputs) - existing_input_kinds(context))
     if missing_inputs:
         document = unavailable_evidence(

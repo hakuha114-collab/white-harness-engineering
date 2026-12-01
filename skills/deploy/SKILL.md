@@ -36,7 +36,7 @@ rules:
   - rules/security-rules.md
   - rules/prohibited-actions.md
 scripts:
-  - scripts/check-security/
+  - scripts/check-security/  # 仅在用户明确要求安全审查时执行
 ```
 
 ## 标准执行步骤
@@ -45,7 +45,7 @@ scripts:
 
 - [ ] 所有测试通过（单元测试 + 集成测试）
 - [ ] 代码审查已通过
-- [ ] 安全合规检查通过
+- [ ] 如用户明确要求安全审查，核对已授权的检查结果
 - [ ] 变更日志已更新
 - [ ] 版本号已更新
 - [ ] 配置已同步到目标环境

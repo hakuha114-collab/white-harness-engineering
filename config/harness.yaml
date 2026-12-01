@@ -1,7 +1,7 @@
 {
   "harness": {
     "name": "white-harness-engineering",
-    "version": "2.3.0",
+    "version": "2.3.1",
     "runtime": {
       "enabled": true,
       "state_root": ".harness",
@@ -48,7 +48,7 @@
     "review_engine": {
       "config": "config/review-engines.yaml",
       "automatic": true,
-      "default": "open-code-review",
+      "default": "builtin",
       "enabled_workflows": ["normal", "feature", "high-risk"],
       "trivial_engine": "builtin"
     },

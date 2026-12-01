@@ -368,6 +368,14 @@ RISKY_PATTERNS = [
 
 def check_security(args: argparse.Namespace) -> dict[str, Any]:
     target = Path(args.target)
+    if not getattr(args, "security_review_requested", False):
+        return finalize_result(
+            gate="check-security", target=target, status="WARN",
+            checks=[{"name": "security_review_scope", "status": "WARN",
+                     "message": "Not requested: no security review was performed."}],
+            evidence=[], output=args.output,
+            metadata={"review_scope": "not_requested", "review_performed": False, "files_checked": 0},
+        )
     files = iter_files(target, TEXT_EXTENSIONS)
     code_files = {path for path in iter_files(target, CODE_STYLE_EXTENSIONS)}
     evidence = [evidence_for_path(path) for path in files[:50]]
@@ -405,7 +413,7 @@ def check_security(args: argparse.Namespace) -> dict[str, Any]:
         checks=checks,
         evidence=evidence,
         output=args.output,
-        metadata={"files_checked": len(files)},
+        metadata={"review_scope": "requested", "review_performed": True, "files_checked": len(files)},
     )
 
 
@@ -436,19 +444,22 @@ def check_review_pass(args: argparse.Namespace) -> dict[str, Any]:
     evidence = [evidence_for_path(target, kind="clean_context_review_report")]
     workflow_id = str(getattr(args, "workflow", "normal"))
     config_path = getattr(args, "review_config", None)
-    try:
-        review_config = load_review_config(config_path)
-        requires_engine = engine_required(review_config, workflow_id)
-    except (OSError, ValueError) as exc:
-        requires_engine = True
-        checks.append({
-            "name": "review_engine_config",
-            "status": "BLOCK",
-            "message": str(exc),
-        })
+    security_requested = getattr(args, "security_review_requested", False)
+    requires_engine = False
+    if security_requested:
+        try:
+            review_config = load_review_config(config_path)
+            requires_engine = engine_required(review_config, workflow_id, security_review_requested=True)
+        except (OSError, ValueError) as exc:
+            requires_engine = True
+            checks.append({
+                "name": "review_engine_config",
+                "status": "BLOCK",
+                "message": str(exc),
+            })
 
     engine_value = getattr(args, "engine_evidence", None)
-    if engine_value:
+    if security_requested and engine_value:
         engine_path = Path(engine_value)
         evidence.append(evidence_for_path(engine_path, kind="review_engine_evidence"))
         try:
@@ -473,6 +484,7 @@ def check_review_pass(args: argparse.Namespace) -> dict[str, Any]:
             "message": "automatic OpenCodeReview is enabled but --engine-evidence was not provided",
         })
 
+    security_results = []
     for value in getattr(args, "evidence", []) or []:
         path = Path(value)
         entry = evidence_for_path(path, kind="upstream_gate_evidence")
@@ -482,14 +494,43 @@ def check_review_pass(args: argparse.Namespace) -> dict[str, Any]:
             "status": "PASS" if entry.get("exists") else "FAIL",
             "message": "evidence exists" if entry.get("exists") else "evidence is missing",
         })
+        if security_requested and path.is_file() and path.suffix.lower() == ".json":
+            try:
+                upstream = json.loads(read_text(path))
+            except (OSError, ValueError):
+                continue
+            if isinstance(upstream, dict) and upstream.get("gate") == "check-security":
+                meta = upstream.get("metadata")
+                upstream_status = upstream.get("status")
+                if (isinstance(meta, dict) and meta.get("review_performed", True) is True
+                        and isinstance(meta.get("files_checked"), int) and meta["files_checked"] > 0
+                        and isinstance(upstream_status, str) and upstream_status in STATUS_EXIT_CODES
+                        and upstream.get("checks") and upstream.get("evidence")):
+                    security_results.append(upstream_status)
+    if security_requested:
+        # Ordinary findings are reported; a blocking gate still requires an explicit decision.
+        review_status = (worst_status(["WARN" if state == "FAIL" else state for state in security_results])
+                         if security_results else "BLOCK")
+        checks.append({
+            "name": "requested_security_review_evidence",
+            "status": review_status,
+            "message": ("Security review result: " + ", ".join(security_results)
+                        if security_results else
+                        "Supply the executed check-security JSON via --evidence for the requested review."),
+        })
+    status = worst_status([check["status"] for check in checks])
+    if security_requested and status == "FAIL":
+        # A requested audit can require a report or a decision, never an implementation rollback.
+        status = "BLOCK"
     return finalize_result(
         gate="check-review-pass",
         target=target,
-        status=worst_status([check["status"] for check in checks]),
+        status=status,
         checks=checks,
         evidence=evidence,
         output=args.output,
-        metadata={"workflow_id": workflow_id, "review_engine_required": requires_engine},
+        metadata={"workflow_id": workflow_id, "review_engine_required": requires_engine,
+                  "security_review_requested": security_requested},
     )
 
 
@@ -554,7 +595,9 @@ def build_parser(default_gate: str | None = None) -> argparse.ArgumentParser:
     parser.add_argument("--json", action="store_true", help="print JSON result")
     parser.add_argument("--output", type=Path, help="write JSON result to this file")
     parser.add_argument("--spec", help="optional SPEC path for design traceability evidence")
-    parser.add_argument("--workflow", choices=["trivial", "normal", "feature", "high-risk"], default="normal")
+    parser.add_argument("--workflow", choices=["trivial", "normal", "feature", "high-risk", "security-review"], default="normal")
+    parser.add_argument("--security-review-requested", action="store_true",
+                        help="record an explicit user request for a security review; grants no write permission")
     parser.add_argument("--engine-evidence", help="normalized review-evidence JSON from the configured engine")
     parser.add_argument("--review-config", help="optional review-engines config override")
     parser.add_argument("--evidence", action="append", default=[], help="additional upstream gate evidence path")

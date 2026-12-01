@@ -36,8 +36,8 @@ Router outputs one of:
 
 ## Gate Duties
 
-- Before dispatching `code-reviewer` in normal, feature, or high-risk workflows, automatically run `scripts/run-code-review/run_code_review.py` with the selected workflow, task id, SPEC, and style/security/test evidence.
-- Record the generated `review-evidence.json` in `TaskState.review_runs` and pass it to `check-review-pass --engine-evidence`.
+- Dispatch the built-in reviewer for ordinary business work. Assign an external review only for a user-requested security review when the engine, provider and workflow are permitted. In that case pass `--security-review-requested`, the agreed scope and the corresponding evidence. Honor a request to skip OpenCodeReview.
+- Only for an external engine run, record its generated `review-evidence.json` in `TaskState.review_runs` and pass it to the gate with `--security-review-requested --engine-evidence <path>`. Deliver security findings to the user; assign security implementation only on an explicit request for that change.
 - On OCR `WARN`, allow built-in clean-context fallback only for normal/feature work. On high-risk `BLOCK`, require review approval or restore OCR availability.
 
 - Enforce `PASS/WARN/FAIL/BLOCK` exit-code contract.

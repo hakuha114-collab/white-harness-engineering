@@ -31,27 +31,29 @@
     },
     "check-security": {
       "script": "scripts/check-security/check_security.py",
-      "required_evidence": ["changed_files", "security_scan"],
+      "run_when": "security_review_requested",
+      "required_evidence_when_requested": ["changed_files", "security_scan"],
+      "when_not_requested": {"status": "WARN", "review_performed": false},
       "block_on": ["hardcoded_secret"],
-      "rollback_to": "implement"
+      "on_findings": "security_findings",
+      "on_block": "security_hold"
     },
     "check-review-pass": {
       "script": "scripts/check-review-pass/check_review_pass.py",
       "required_evidence": [
         "clean_context_review_report",
         "review_input_manifest",
-        "open_code_review_result",
-        "open_code_review_manifest",
         "diff",
         "style_evidence",
-        "security_evidence",
         "test_evidence"
       ],
       "conditional": {
-        "open_code_review_enabled": true,
+        "security_review_requested": ["security_evidence"],
+        "security_review_requested_and_open_code_review_enabled": ["open_code_review_result", "open_code_review_manifest"],
         "manifest_terminal_state": "complete",
         "allow_partial": false
       },
+      "rollback_to_when_security_review_requested": "review_approval",
       "rollback_to": "implement"
     },
     "check-test-coverage": {

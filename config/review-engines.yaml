@@ -42,9 +42,9 @@
     "low": "NICE"
   },
   "required_context_evidence": {
-    "normal": ["spec", "style", "security", "test"],
-    "feature": ["spec", "style", "security", "test"],
-    "high-risk": ["spec", "style", "security", "test"]
+    "normal": ["spec", "style", "test"],
+    "feature": ["spec", "style", "test"],
+    "high-risk": ["spec", "style", "test"]
   },
   "security": {
     "external_code_transmission_approved": true,

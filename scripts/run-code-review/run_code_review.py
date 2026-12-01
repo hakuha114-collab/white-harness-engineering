@@ -49,6 +49,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--to", dest="to_ref")
     parser.add_argument("--commit")
     parser.add_argument("--spec")
+    parser.add_argument("--security-review-requested", action="store_true",
+                        help="use only for an explicit user request for a read-only security review")
     parser.add_argument("--evidence", action="append", default=[], metavar="KIND=PATH")
     parser.add_argument("--output-dir")
     parser.add_argument("--config")
@@ -92,6 +94,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.preflight:
         return preflight(args.config)
 
+    if not args.security_review_requested:
+        # This CLI dispatches the external tool. The graph's independent review node performs the review.
+        payload = {
+            "status": "PASS",
+            "engine": "builtin",
+            "external_review": "skipped",
+            "next_action": "read_only_clean_context_review",
+            "message": "Review the requested behavior, correctness, regressions and tests. "
+                       "Mention incidental security concerns as advice only.",
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return status_exit_code("PASS")
+
     repo = Path(args.repo).resolve()
     config_path = args.config
     project_override = repo / ".white-harness" / "review-engines.yaml"
@@ -103,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         payload = {"status": "BLOCK", "engine": "open-code-review", "message": str(exc)}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return status_exit_code("BLOCK")
-    if not engine_required(config, args.workflow):
+    if not engine_required(config, args.workflow, security_review_requested=args.security_review_requested):
         payload = {
             "status": "WARN",
             "engine": "builtin",
@@ -117,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
             repo=repo,
             task_id=args.task_id or default_task_id(),
             workflow_id=args.workflow,
+            security_review_requested=args.security_review_requested,
             from_ref=args.from_ref,
             to_ref=args.to_ref,
             commit=args.commit,

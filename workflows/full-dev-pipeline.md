@@ -43,7 +43,7 @@ workflow:
                               [开发执行Agent]
                                      │
                                      │ 产出: 代码 + 单元测试
-                                     │ 门禁: check-code-style + check-security
+                                     │ 门禁: check-code-style（安全审查须由用户明确要求）
                                      ▼
                               [代码审查Agent]
                                      │
@@ -106,8 +106,8 @@ workflow:
 | 执行 Agent | code-developer |
 | 输入 | SPEC + 设计文档 + 风控报告 |
 | 产出 | 代码 + 单元测试 |
-| 门禁 | `scripts/check-code-style/` + `scripts/check-security/` |
-| 通过条件 | Lint 通过 + 安全检查通过 + 单元测试通过 |
+| 门禁 | `scripts/check-code-style/`。仅当用户明确要求安全审查时追加 `scripts/check-security/` |
+| 通过条件 | Lint 与单元测试通过；有明确授权时另验证安全审查结果 |
 | 不通过处理 | 自行修复后重试 |
 | 超时 | 见 `config/harness.yaml` timeout_overrides（唯一事实源） |
 | 下一环节 | 代码审查 |

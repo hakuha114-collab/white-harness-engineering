@@ -3,7 +3,7 @@
 > L0/L1/L2 三级禁止体系的总索引。**具体红线以 SSOT 为准，本文件不重复逐条清单，只标注分级与索引**，消除与 `security-rules.md` / `coding-standards.md` 的双写漂移。
 
 > **SSOT 与机器校验**：
-> - 数据安全 / 代码安全 / AI 安全红线 → `rules/security-rules.md`，机器校验见 `scripts/check-security/`（违反即拦截）
+> - 数据安全 / 代码安全 / AI 安全红线 → `rules/security-rules.md`，业务专项校验仅在用户明确要求安全审查时使用 `scripts/check-security/`
 > - 代码规范 / 版本控制红线 → `rules/coding-standards.md`，机器校验见 `scripts/check-code-style/`（违反即回退）
 
 ## 🔴 L0 绝对禁止（违反即终止流程并告警）
@@ -51,6 +51,6 @@
 
 | 级别 | 检测方式 | 处理方式 |
 |------|---------|---------|
-| L0 | check-security + 人工审查 | 立即终止，告警，必须修复 |
+| L0 | 既有操作权限检查；获授权的业务安全审查按 security-rules.md 执行 | 禁止的操作立即停止；产品审查发现按用户授权处置 |
 | L1 | check-code-style + 审查 Agent | 回退到上一个 Agent，必须修复 |
 | L2 | 代码审查 Agent 检测 | 标记警告，说明原因后可推进 |

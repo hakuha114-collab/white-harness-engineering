@@ -1,8 +1,9 @@
 ---
 name: white-harness-engineering
-version: 2.3.0
-description: AI 研发全流程工程管控框架。触发：写/审 SPEC、代码审查、写测试、修 Bug、重构、部署、项目初始化，或需强制 AI 开发遵循先思考再编码、简洁优先、精准修改、目标驱动验证。v2.3.0 在保留 Executable Graph、TaskState、Evidence Gate、Clean-context Reviewer、Policy YAML 和项目记忆的基础上，自动使用 OpenCodeReview 执行 normal/feature/high-risk 代码审查。
-agent_created: true
+description: AI 研发全流程工程管控框架。触发：写/审 SPEC、代码审查、写测试、修 Bug、重构、部署、项目初始化，或需强制 AI 开发遵循先思考再编码、简洁优先、精准修改、目标驱动验证。支持分级工作流和代码评审；业务安全审查与安全功能开发分别按用户明确要求启动。
+metadata:
+  version: "2.3.1"
+  agent_created: "true"
 ---
 
 # White Harness Engineering
@@ -28,6 +29,12 @@ Use this skill for:
 
 Do not use it for casual Q&A that does not touch software delivery or project management.
 
+## 业务安全工作的授权范围
+
+- 普通开发、修复或代码评审只做本次业务需求和对应的质量验证。遇到风险时，先用已有材料核对真实业务场景及生产防护的覆盖范围。信息不足可标为待确认；只向用户说明风险和可能影响，继续可独立完成的业务工作。不要据此新增业务限制、专项扫描、阻断项或自动修复。
+- 用户明确要求安全审查时，才在约定范围运行只读校验并交付发现。仅要求审查的任务到报告为止。用户明确要求开发或修改具体安全功能时，才实现该项并验证其业务影响。两个授权独立。普通的“审代码”“修复问题”“准备上线”或审查器输出均不扩展授权范围。
+- 保留现有防护和功能回归。已有系统和工具的操作权限、凭据保密、生产变更审批照常执行。将任务的授权范围传给设计、实现、评审和测试角色。具体判定见 [安全规则](rules/security-rules.md) 和 [生产取图案例](assets/lesson-learned/2026-11-30-生产取图与安全审查范围.md)。
+
 ## Required v2 Runtime Rules
 
 1. Use `scripts/harness_runtime.py route` to choose `trivial`, `normal`, `feature`, or `high-risk` graph when task risk is not obvious.
@@ -43,9 +50,9 @@ python scripts/harness_runtime.py init --task-id <TASK_ID> --goal "<GOAL>" --wor
 6. Enforce `No Evidence, No Pass`.
 7. Reviewer must run in clean context and may only read spec, diff, tests, evidence, rules, policies, and relevant code.
 8. Side effects covered by `rules/policies.yaml` require approval records before execution.
-9. At every `normal`, `feature`, or `high-risk` review node, automatically run `scripts/run-code-review/run_code_review.py` before the Reviewer. Do not wait for the user to name OpenCodeReview again.
-10. OpenCodeReview is read-only. Never use delegate mode or auto-fix from the Reviewer context. Developer/Fixer owns all code changes.
-11. Pass the normalized `review-evidence.json` to `check-review-pass`; OCR process exit `0` alone is never review approval.
+9. Use the built-in independent reviewer for ordinary code reviews. The review runner selects an external engine only within an explicitly requested security review. Respect engine skips and existing transmission approvals.
+10. Keep reviews read-only. A finding does not authorize implementation, including automatic fixes or delegation to a fixer.
+11. Record the independent review. When an external engine runs, also pass its normalized evidence to the review gate. Engine selection or process exit alone does not complete a review.
 
 ## Core Files
 
@@ -53,14 +60,14 @@ python scripts/harness_runtime.py init --task-id <TASK_ID> --goal "<GOAL>" --wor
 config/harness.yaml                 Runtime configuration
 config/router.yaml                  Dynamic routing policy
 config/gates.yaml                   Gate registry and rollback mapping
-config/review-engines.yaml          Automatic review-engine selection and OCR policy
+config/review-engines.yaml          Review-engine selection by authorized scope
 runtime/graphs/*.yaml               Executable graphs
 runtime/schema/task_state.schema.json
 runtime/schema/review_evidence.schema.json
 runtime/review_engine.py             OpenCodeReview adapter and evidence normalization
 rules/policies.yaml                 Machine-readable policy source
 scripts/harness_runtime.py          Runtime CLI
-scripts/run-code-review/             Automatic OpenCodeReview runner
+scripts/run-code-review/             Scope-aware code review runner
 scripts/check-*/                    Evidence gate scripts
 assets/templates/feature-memory/    TECH_SPEC, subtasks, state templates
 assets/project-wiki/                L1/L2/L3 repository map
@@ -86,7 +93,8 @@ workflows/git-impact-topology.md  Git 拉取后影响面/拓扑一键工作流�
 | Design feature | `agents/solution-designer/`, `scripts/check-design/check_design.py` |
 | Risk / approval / side effect | `agents/risk-controller/`, `rules/policies.yaml`, `scripts/check-risk/check_risk.py` |
 | Implement code | `agents/code-developer/`, selected runtime graph |
-| Review code | Automatically run `scripts/run-code-review/run_code_review.py`, then use `agents/code-reviewer/` and `scripts/check-review-pass/check_review_pass.py` with the generated engine evidence |
+| Review code | Use the independent reviewer in `agents/code-reviewer/` and the review gate. Report incidental security concerns as advice. |
+| Explicit security review | Read `rules/security-rules.md`, confirm the business scenario and production controls, then run checks only within scope. For a review-only task, select the read-only graph with `route --task-type security-review`. Set `--security-review-requested` on the applicable entry points and deliver the findings. |
 | Write or validate tests | `skills/write-test/SKILL.md`, `scripts/check-test-coverage/check_test_coverage.py` |
 | Maintain project memory | `agents/project-recorder/`, `.harness/features/<TASK_ID>/`, `assets/project-wiki/` |
 | Git 拉取后影响面/拓扑（git-impact-topology） | `workflows/git-impact-topology.md`（一键 detect→radius→flows→visualize）；独立 skill `white-git-topology` 亦可单独调用 |
@@ -100,7 +108,7 @@ Before release or handoff, run:
 python scripts/self-check.py
 ```
 
-For machines using automatic code review, also run the local preflight once:
+To check a configured external engine for an explicitly requested review, run the local preflight:
 
 ```bash
 python scripts/run-code-review/run_code_review.py --preflight
@@ -110,6 +118,6 @@ python scripts/run-code-review/run_code_review.py --preflight
 
 Keep these synchronized:
 
-- `SKILL.md` frontmatter `version`
+- `SKILL.md` frontmatter `metadata.version`
 - `config/harness.yaml` `harness.version`
 - newest `CHANGELOG.md` entry

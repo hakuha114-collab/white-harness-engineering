@@ -58,6 +58,8 @@
 
 ● 必读  ○ 可选
 
+security-rules 规定如何区分审查与开发授权。普通业务开发中遇到风险只作提示，专项安全审查和安全代码开发分别按用户明确要求启动。
+
 ## Skill 使用矩阵
 
 | Skill | 需求 | 开发 | 审查 | 测试 |
@@ -80,6 +82,6 @@
 | 需求→设计 | check-spec | SPEC 完整性 |
 | 设计→风控 | check-design | 设计合规性 |
 | 风控→开发 | check-risk | 风险可控性 |
-| 开发→审查 | check-code-style + check-security | 代码质量+安全 |
+| 开发→审查 | check-code-style | 代码质量。用户明确要求专项安全审查时才运行 check-security |
 | 审查→测试 | check-review-pass | 审查通过 |
 | 测试→交付 | check-test-coverage | 测试充分性 |

@@ -86,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--root", default=".harness")
     init.set_defaults(func=cmd_init)
 
-    route = sub.add_parser("route", help="choose trivial/normal/feature/high-risk graph")
+    route = sub.add_parser("route", help="choose a development graph or an explicitly requested security-review graph")
     route.add_argument("--task-type", default="normal")
     route.add_argument("--risk-level", default="normal")
     route.add_argument("--changed-files", type=int, default=0)
