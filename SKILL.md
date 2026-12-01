@@ -120,4 +120,5 @@ Keep these synchronized:
 
 - `SKILL.md` frontmatter `metadata.version`
 - `config/harness.yaml` `harness.version`
+- `skill.json` `version` for WorkBuddy
 - newest `CHANGELOG.md` entry

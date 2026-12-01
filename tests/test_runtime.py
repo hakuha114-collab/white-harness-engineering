@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +19,18 @@ FIXTURES = ROOT / "tests" / "fixtures"
 
 
 class RuntimeContractTests(unittest.TestCase):
+    def test_client_release_versions_match(self) -> None:
+        config = json.loads((ROOT / "config/harness.yaml").read_text(encoding="utf-8"))
+        version = config["harness"]["version"]
+        workbuddy = json.loads((ROOT / "skill.json").read_text(encoding="utf-8"))
+        self.assertEqual(workbuddy["version"], version)
+
+        frontmatter = (ROOT / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1]
+        self.assertRegex(frontmatter, rf'(?m)^metadata:\n(?:  .+\n)*?  version: "{re.escape(version)}"$')
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        first_release = next(line for line in changelog.splitlines() if line.startswith("## ["))
+        self.assertTrue(first_release.startswith(f"## [{version}]"))
+
     def test_exit_code_contract(self) -> None:
         self.assertEqual(STATUS_EXIT_CODES, {"PASS": 0, "FAIL": 1, "WARN": 2, "BLOCK": 3})
 
