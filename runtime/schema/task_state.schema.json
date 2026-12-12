@@ -28,6 +28,18 @@
     "risk_level": {"type": "string"},
     "artifacts": {"type": "object"},
     "evidence": {"type": "object"},
+    "rollback_resume": {"type": "string", "minLength": 1},
+    "rollback_fan_out": {"$ref": "#/properties/fan_out"},
+    "fan_out": {
+      "type": "object",
+      "required": ["batch_id", "pending", "results", "merge"],
+      "properties": {
+        "batch_id": {"type": "string", "minLength": 1},
+        "pending": {"type": "array", "items": {"type": "string"}, "uniqueItems": true, "minItems": 1},
+        "results": {"type": "object", "additionalProperties": {"enum": ["PASS", "WARN", "FAIL", "BLOCK"]}},
+        "merge": {"type": "string", "minLength": 1}
+      }
+    },
     "review_runs": {
       "type": "array",
       "items": {

@@ -11,13 +11,17 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from runtime.advance import advance, locked, persist
+from runtime.codex import dispatch_plan
 from runtime.graph import load_graph, next_targets
 from runtime.router import route_task
-from runtime.state import checkpoint, ensure_feature_memory, load_state, save_state, validate_task_state
+from runtime.state import checkpoint, ensure_feature_memory, load_state, validate_task_state
 from runtime.trace import replay
 
 
 def cmd_init(args: argparse.Namespace) -> int:
+    graph = load_graph(args.workflow, ROOT / "runtime/graphs")
+    plan = dispatch_plan(graph)
     base = ensure_feature_memory(
         args.task_id,
         args.goal,
@@ -25,7 +29,10 @@ def cmd_init(args: argparse.Namespace) -> int:
         root=args.root,
         risk_level=args.risk_level,
     )
-    print(json.dumps({"feature_dir": str(base), "state": str(base / "state.json")}, ensure_ascii=False, indent=2))
+    if load_state(base / "state.json")["workflow_id"] != args.workflow:
+        raise ValueError("existing task has a different workflow, resume with its original workflow")
+    print(json.dumps({"feature_dir": str(base), "state": str(base / "state.json"),
+                      "codex": plan}, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -36,14 +43,18 @@ def cmd_route(args: argparse.Namespace) -> int:
         "changed_files": args.changed_files,
         "side_effects": args.side_effect,
     })
-    print(json.dumps({"workflow": workflow}, ensure_ascii=False, indent=2))
+    graph = load_graph(workflow, ROOT / "runtime/graphs")
+    print(json.dumps({"workflow": workflow, "codex": dispatch_plan(graph)}, indent=2))
     return 0
 
 
 def cmd_next(args: argparse.Namespace) -> int:
-    graph = load_graph(args.workflow)
+    graph = load_graph(args.workflow, ROOT / "runtime/graphs")
     targets = next_targets(graph, args.node, args.status)
-    print(json.dumps({"workflow": args.workflow, "from": args.node, "status": args.status, "next": targets}, indent=2))
+    plan = dispatch_plan(graph)
+    dispatch = {name: plan["nodes"][name] for name in targets if name in plan["nodes"]}
+    print(json.dumps({"workflow": args.workflow, "from": args.node, "status": args.status,
+                      "next": targets, "codex_dispatch": dispatch}, indent=2))
     return 0
 
 
@@ -60,11 +71,23 @@ def cmd_checkpoint(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_advance(args: argparse.Namespace) -> int:
+    outcome = advance(Path(args.state), args.node, args.status, batch_id=args.batch_id,
+                      model=args.model, result=args.result)
+    print(json.dumps(outcome, indent=2))
+    return 3 if outcome["status"] == "BLOCKED" else 0
+
+
 def cmd_set_node(args: argparse.Namespace) -> int:
-    state = load_state(args.state)
-    state["current_node"] = args.node
-    state["status"] = args.status
-    save_state(args.state, state)
+    # Legacy status updates may pause/resume the current step, never skip checks.
+    path = Path(args.state)
+    with locked(path):
+        state = load_state(path)
+        if (args.node != state["current_node"] or state.get("fan_out") or
+                state["status"] in {"BLOCKED", "DONE"} or args.status not in {"RUNNING", "BLOCKED"}):
+            raise ValueError("use advance for workflow transitions")
+        state["status"] = args.status
+        persist(path, state)
     print(json.dumps({"state": args.state, "current_node": args.node, "status": args.status}, indent=2))
     return 0
 
@@ -108,7 +131,16 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--name")
     cp.set_defaults(func=cmd_checkpoint)
 
-    set_node = sub.add_parser("set-node", help="update current node and status")
+    step = sub.add_parser("advance", help="process one node or parallel branch receipt")
+    step.add_argument("state")
+    step.add_argument("--node", required=True)
+    step.add_argument("--status", required=True, choices=["PASS", "WARN", "FAIL", "BLOCK"])
+    step.add_argument("--batch-id")
+    step.add_argument("--model", help="effective model reported by the host for an agent node")
+    step.add_argument("--result", type=Path, help="JSON output of the corresponding gate or runner")
+    step.set_defaults(func=cmd_advance)
+
+    set_node = sub.add_parser("set-node", help="legacy status update on the current node only")
     set_node.add_argument("state")
     set_node.add_argument("--node", required=True)
     set_node.add_argument("--status", default="RUNNING")
@@ -122,7 +154,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print(json.dumps({"status": "BLOCK", "error": str(exc)}), file=sys.stderr)
+        return 3
 
 
 if __name__ == "__main__":

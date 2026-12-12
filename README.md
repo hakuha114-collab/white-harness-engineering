@@ -4,9 +4,20 @@
 >
 > v2.0 起，框架从「文档驱动」升级为「可执行的 Harness Runtime」：规则不再只是写在 Markdown 里的约定，而是由真实脚本与状态机强制执行。
 
-![version](https://img.shields.io/badge/version-2.3.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
+![version](https://img.shields.io/badge/version-2.4.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
 
-> **当前版本：v2.3.2** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
+> **当前版本：v2.4.0** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
+
+## Codex 快速升级
+
+v2.4.0 将主会话、默认子智能体、`/review` 和八个 White Harness 角色的目标模型统一为 **GPT-6.3 Astra**。从本仓库下载并解压源码，或在最新的本地副本中运行。需要 Python 3.11 或更新版本。
+
+| 系统 | 安装或更新 | 仅预览模型改动 |
+| --- | --- | --- |
+| Windows | 双击 `setup-windows.cmd` | `py -3 scripts/configure_codex.py` |
+| macOS | 打开 `setup-macos.command` 或运行 `bash setup-macos.command` | `python3 scripts/configure_codex.py` |
+
+安装器会在当前用户目录部署 White Harness，备份并更新 Codex 模型配置。它保留原有推理强度、审批、权限、MCP 和提供商设置。安装后请在新会话核对主线程和子线程。项目覆盖、备份恢复、模型目录状态和并行任务升级步骤见 [运行指南](docs/runtime.md)。
 
 ## 🎯 项目定位
 
@@ -118,7 +129,7 @@ white-harness-engineering/
 │   ├── executable-graph.md      # 可执行图说明（2.0 新增）
 │   └── full-dev / bug-fix / code-review / hotfix 四条流水线
 ├── scripts/                     # 真实校验脚本（2.0 全部落地）
-│   ├── harness_runtime.py       # 运行时 CLI（route/init/next/validate/replay）
+│   ├── harness_runtime.py       # 运行时 CLI（route/init/next/advance/validate/replay）
 │   ├── self-check.py            # 仓库自检
 │   └── check-spec/ check-design/ check-risk/ check-code-style/
 │       check-security/ check-review-pass/ check-test-coverage/

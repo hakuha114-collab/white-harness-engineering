@@ -1,6 +1,6 @@
 # Architecture
 
-White Harness Engineering v2.0.0 is an executable AI engineering runtime built around the existing Harness assets.
+White Harness Engineering v2.4.0 is an executable AI engineering runtime built around the existing Harness assets.
 
 ## Layers
 
@@ -14,6 +14,12 @@ User Intent
   -> Policy Decision
   -> Trace / Replay
 ```
+
+## Codex execution boundary in v2.4
+
+The host starts agents. `runtime/codex.py` joins the active registry with each graph and the global model policy. It renders native role files and returns per-node dispatch plans. Script gates, human decisions and the optional external review engine stay outside the Codex role set.
+
+`runtime/advance.py` checks a host-reported model and the applicable result or decision under a per-task lock. It atomically replaces task state, then appends a trace. The plan and the host's report are distinct. This is local workflow validation, not provider attestation. Persistent state is authoritative if an interrupted process misses the subsequent trace append.
 
 ## Core Runtime Components
 

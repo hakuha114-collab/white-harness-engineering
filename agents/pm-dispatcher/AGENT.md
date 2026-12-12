@@ -12,6 +12,10 @@ runtime_entry: scripts/harness_runtime.py
 
 PM Dispatcher owns orchestration. In v2.0.0 it routes work to an executable graph instead of only selecting a Markdown workflow.
 
+## Codex dispatch
+
+Use the model and role names returned by the runtime. Keep the same model on retries and resumed work, and start reviews in a fresh context. Record the host-reported model with `advance`. The external review tool has a separate provider. Use [the runtime guide](../../docs/runtime.md) for gate receipts, approval records and recovery.
+
 ## Routing
 
 Use the dynamic router:

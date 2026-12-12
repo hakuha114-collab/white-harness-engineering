@@ -76,6 +76,17 @@ def validate_task_state(state: dict[str, Any]) -> list[str]:
     for field in REQUIRED_FIELDS:
         if field not in state:
             errors.append(f"missing required field: {field}")
+    current = state.get("current_node", "")
+    if not isinstance(current, str):
+        errors.append("current_node must be a string")
+    elif current.startswith("fan_out:") != isinstance(state.get("fan_out"), dict):
+        errors.append("parallel state requires a matching fan_out ledger")
+    elif current.startswith("fan_out:"):
+        batch = state["fan_out"]
+        if not batch.get("batch_id") or not batch.get("pending") or not isinstance(batch.get("results"), dict):
+            errors.append("incomplete fan_out ledger")
+    if state.get("status") == "DONE" and current != "done":
+        errors.append("only an explicit end node can be DONE")
     if state.get("schema_version") != SCHEMA_VERSION:
         errors.append(f"schema_version must be {SCHEMA_VERSION}")
     if not isinstance(state.get("evidence", {}), dict):

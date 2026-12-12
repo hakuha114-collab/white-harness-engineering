@@ -2,7 +2,7 @@
 name: white-harness-engineering
 description: AI 研发全流程工程管控框架。触发：写/审 SPEC、代码审查、写测试、修 Bug、重构、部署、项目初始化，或需强制 AI 开发遵循先思考再编码、简洁优先、精准修改、目标驱动验证。支持分级工作流和代码评审；安全审查按用户要求启动，安全相关代码或配置在真人批准具体改动后才可修改。
 metadata:
-  version: "2.3.2"
+  version: "2.4.0"
   agent_created: "true"
 ---
 
@@ -34,6 +34,12 @@ Do not use it for casual Q&A that does not touch software delivery or project ma
 - 普通开发、修复或代码评审只做本次业务需求和对应的质量验证。遇到风险时，先用已有材料核对真实业务场景及生产防护的覆盖范围。信息不足可标为待确认；只向用户说明风险和可能影响，继续可独立完成的业务工作。不要据此新增业务限制、专项扫描、阻断项或自动修复。
 - 用户明确要求安全审查时，才在约定范围运行只读校验并交付发现。仅要求审查的任务到报告为止。首次写入任何安全相关代码或改变安全行为的配置前，必须核对真人对本次具体改动的明确同意。新增、调整、关闭和删除均适用。改动范围或生效行为变化时，先重新确认；已批准的相同范围无需重复询问。审查授权和修改授权分别核对。普通的“审代码”“修复问题”“准备上线”或审查器输出均不扩展授权范围。
 - 保留现有防护和功能回归。已有系统和工具的操作权限、凭据保密、生产变更审批照常执行。将任务的授权范围传给设计、实现、评审和测试角色。具体判定见 [安全规则](rules/security-rules.md) 和 [生产取图案例](assets/lesson-learned/2026-11-30-生产取图与安全审查范围.md)。
+
+## Codex dispatch
+
+Use the Codex policy from `config/harness.yaml` → `harness.agents.codex_model` for the main session, every role, nested dispatch, retry, resumption and review. Read the `codex` plan from `route` or `init`. Use its native role name and model when spawning. If native roles are unavailable, supply the corresponding `agents/<id>/AGENT.md` instructions and the same explicit model. Start a fresh independent reviewer without the developer's chat. Report a host model conflict or unavailable model and stop the affected dispatch. Never silently substitute another model or present the plan as proof of execution.
+
+For tracked tasks, use `advance` from [the runtime guide](docs/runtime.md) to record each result. Report the effective model from the host for agent nodes. If unknown, report that verification is pending. Never copy the requested model as evidence. Use one current batch ID per parallel group. Do not skip a pending gate or infer approval.
 
 ## Required v2 Runtime Rules
 

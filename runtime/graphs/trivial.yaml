@@ -2,7 +2,9 @@
   "id": "trivial",
   "version": "2.0.0",
   "description": "Minimal graph for low-risk docs, typo, and tiny config work.",
+  "rollback_limit_target": "rollback_hold",
   "nodes": {
+    "rollback_hold": {"agent": "pm-dispatcher", "action": "report_blocker_and_stop", "terminal_status": "BLOCKED"},
     "start": {"agent": "pm-dispatcher", "checkpoint": true},
     "implement": {"agent": "code-developer", "checkpoint": true},
     "style_gate": {"gate": "check-code-style"},
