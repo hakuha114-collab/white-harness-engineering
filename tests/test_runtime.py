@@ -50,7 +50,7 @@ class RuntimeContractTests(unittest.TestCase):
             with self.subTest(approvals=approvals):
                 self.assertEqual(blocked_without_approval(effects, approvals, policies), [security_change])
         approved = [{"effect": security_change, "status": "APPROVED"}]
-        self.assertEqual(blocked_without_approval(effects, approved, policies), [])
+        self.assertEqual(blocked_without_approval(effects, approved, policies), [security_change])
 
     def test_no_evidence_no_pass(self) -> None:
         result = finalize_result(

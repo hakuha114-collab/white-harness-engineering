@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 
-HIGH_RISK_EFFECTS = {"prod_deploy", "db_migration", "secret_rotation", "delete_resource"}
+HIGH_RISK_EFFECTS = {"prod_deploy", "db_migration", "secret_rotation", "delete_resource", "modify_security_code"}
 
 
 def route_task(task: dict[str, Any]) -> str:

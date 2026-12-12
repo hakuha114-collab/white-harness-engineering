@@ -60,6 +60,43 @@ class SetupCodexTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "不完整"):
             self.install()
 
+    def test_verified_zip_upgrade_and_backup(self):
+        files = list(setup.package_files())
+        for path in files:
+            if path.as_posix() not in setup.SECURITY_FILES:
+                self.write(self.primary / path, "old")
+        trusted = setup.zip_digest(self.primary, files)
+        self.assertIsNotNone(trusted)
+        with patch.object(setup, "ZIP_240", trusted), patch("builtins.print"):
+            old = self.primary / "SKILL.md"
+            self.write(old, "custom")
+            with self.assertRaisesRegex(ValueError, "备份"):
+                self.install()
+            self.assertEqual(old.read_text(), "custom")
+            self.write(old, "old")
+            extra = self.primary / ".private"
+            self.write(extra, "user data")
+            with self.assertRaisesRegex(ValueError, "备份"):
+                self.install()
+            self.assertEqual(extra.read_text(), "user data")
+            extra.unlink()
+            self.assertEqual(self.install(), self.primary)
+            self.assertEqual(self.install(), self.primary)
+        backups = list((self.codex / "white-harness-backups").glob("package-*/" + setup.NAME))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(setup.zip_digest(backups[0], files), trusted)
+        self.assertEqual(old.read_text(), "sample")
+        for name in setup.SECURITY_FILES:
+            self.assertTrue((self.primary / name).is_file())
+
+    def test_changed_zip_during_upgrade_is_rolled_back(self):
+        self.write(self.primary / "SKILL.md", "old")
+        with patch.object(setup, "zip_digest", side_effect=[setup.ZIP_240, None]):
+            with self.assertRaisesRegex(ValueError, "发生变化"):
+                self.install()
+        self.assertEqual((self.primary / "SKILL.md").read_text(), "old")
+        self.assertFalse((self.primary / "scripts/security_hook.py").exists())
+
     def test_symlinked_install_refused(self):
         self.primary.parent.mkdir(parents=True)
         try:

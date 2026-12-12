@@ -2,7 +2,7 @@
 name: white-harness-engineering
 description: AI 研发全流程工程管控框架。触发：写/审 SPEC、代码审查、写测试、修 Bug、重构、部署、项目初始化，或需强制 AI 开发遵循先思考再编码、简洁优先、精准修改、目标驱动验证。支持分级工作流和代码评审；安全审查按用户要求启动，安全相关代码或配置在真人批准具体改动后才可修改。
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
   agent_created: "true"
 ---
 
@@ -35,6 +35,8 @@ Do not use it for casual Q&A that does not touch software delivery or project ma
 - 用户明确要求安全审查时，才在约定范围运行只读校验并交付发现。仅要求审查的任务到报告为止。首次写入任何安全相关代码或改变安全行为的配置前，必须核对真人对本次具体改动的明确同意。新增、调整、关闭和删除均适用。改动范围或生效行为变化时，先重新确认；已批准的相同范围无需重复询问。审查授权和修改授权分别核对。普通的“审代码”“修复问题”“准备上线”或审查器输出均不扩展授权范围。
 - 保留现有防护和功能回归。已有系统和工具的操作权限、凭据保密、生产变更审批照常执行。将任务的授权范围传给设计、实现、评审和测试角色。具体判定见 [安全规则](rules/security-rules.md) 和 [生产取图案例](assets/lesson-learned/2026-11-30-生产取图与安全审查范围.md)。
 
+在 Codex 中，按[运行指南](docs/runtime.md)逐项登记提案。主会话先说明真实调用方、受影响的合法请求、原行为和新行为，再由用户单独回复带编号的决定。禁止让智能体模拟审批事件、代填状态或绕过被拒绝的写入。拒绝一项额外限制后，保持原行为并继续其余业务工作。
+
 ## Codex dispatch
 
 Use the Codex policy from `config/harness.yaml` → `harness.agents.codex_model` for the main session, every role, nested dispatch, retry, resumption and review. Read the `codex` plan from `route` or `init`. Use its native role name and model when spawning. If native roles are unavailable, supply the corresponding `agents/<id>/AGENT.md` instructions and the same explicit model. Start a fresh independent reviewer without the developer's chat. Report a host model conflict or unavailable model and stop the affected dispatch. Never silently substitute another model or present the plan as proof of execution.
@@ -44,7 +46,7 @@ For tracked tasks, use `advance` from [the runtime guide](docs/runtime.md) to re
 ## Required v2 Runtime Rules
 
 1. Use `scripts/harness_runtime.py route` to choose `trivial`, `normal`, `feature`, or `high-risk` graph when task risk is not obvious.
-2. For feature and high-risk work, create feature memory before implementation:
+2. Before any edits, including trivial and normal work, run `init` from the project root in the primary session. Use the routed workflow. Check that the local hooks are trusted. For a planned access-control change, pass `--side-effect modify_security_code` to both route and init, then register the proposed patch with `security-request` before dispatching implementation.
 
 ```bash
 python scripts/harness_runtime.py init --task-id <TASK_ID> --goal "<GOAL>" --workflow feature

@@ -23,7 +23,18 @@ def blocked_without_approval(
     approvals: list[dict[str, Any]],
     policies: dict[str, Any],
 ) -> list[str]:
-    approved = {item.get("effect") for item in approvals if item.get("status") == "APPROVED"}
+    approved = set()
+    for item in approvals:
+        effect = item.get("effect")
+        if effect == "modify_security_code":
+            # A generic approval, review or release decision never grants a security change.
+            approved.discard(effect)
+            required = ("task_id", "request_id", "scope_hash", "approved_by", "approved_at", "evidence", "session")
+            if (item.get("source") != "UserPromptSubmit" or
+                    not all(isinstance(item.get(k), str) and item[k].strip() for k in required)):
+                continue
+        if item.get("status") == "APPROVED":
+            approved.add(effect)
     blocked: list[str] = []
     for effect in side_effects:
         if side_effect_requires_approval(effect, policies) and effect not in approved:

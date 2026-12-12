@@ -10,13 +10,49 @@ White Harness 2.0 upgrades the repository from a prompt-and-document framework t
 - Review engine selection: ordinary code reviews use the built-in reviewer. Explicit security reviews may use OpenCodeReview when the user permits the engine, the workflow selects it, and provider transfer permissions apply.
 - Trace/Replay: `timeline.ndjson` is append-only and replayable by `scripts/harness_runtime.py replay`.
 
-## v2.4 · Codex 与本机配置
+## v2.5 · 安全变更审批
+
+普通业务开发沿用现有接口契约和防护。记录 IP、下载已有权限内的图片、撰写文档或增加测试通常无需安全变更提案。若打算让下载器只接受公网地址，先说明这会不会挡住生产对象存储、局域网设备等合法来源。普通审查只报告额外风险。专项审查仍按用户授权运行，不能借审查权限写入产品。
+
+### 从初始化到决定
+
+1. 在两台电脑各自完成下方安装。进入 Codex CLI 的 [`/hooks`](https://developers.openai.com/codex/hooks/) 检查命令指向本机安装目录的 `scripts/security_hook.py`，分别审阅并信任 `PreToolUse` 与 `UserPromptSubmit`，再开启新会话。安装器不替用户信任钩子。
+2. 每个写入任务都由主会话从项目根目录运行 `init`，包括 trivial 和 normal。使用原任务编号续跑时保留原基线。升级前的在途任务须先人工复核已有差异，再用原工作流初始化。避免在同一 Git 工作区并行修改相同文件。使用自定义状态目录时，为启动 Codex 的环境设置 `WHITE_HARNESS_STATE`，值为该任务 `state.json` 的绝对路径。
+3. 已计划改变安全行为时，在 `route` 和 `init` 都声明 `--side-effect modify_security_code`。默认进入 high-risk 并保留原来的人工审批。由主会话准备独立的 Codex 原生补丁（以 `*** Begin Patch` 开头），存入任务目录。通过 `security-request` 登记提案，此命令不会执行补丁。摘要要描述前后差异，不要写入令牌、用户信息或其他秘密。
+4. 主会话展示文件、实际行为变化、受影响的合法样本、回归方案和命令返回的 `request_id`。用户在同一会话单独发送下表中的决定，用返回的 12 位编号替换占位符。仅回复“同意”、同意审查或同意发布都不会批准补丁。
+5. 进入 `implement` 后用 `apply_patch` 提交获批原文。若开发中临时新增限制，钩子会拒绝识别到的补丁并返回提案编号。先拆开不相关的业务代码，再对独立提案说明影响并取得同意。不得改用其他写入方式规避拒绝。无钩子时先补全配置，暂缓相关安全变更。
+
+示例在业务项目根目录执行。将 `WH` 设为本机安装包路径。普通任务省略副作用参数，按照 `route` 的结果指定工作流。
+
+```bash
+WH="$HOME/.agents/skills/white-harness-engineering"
+CLI="$WH/scripts/harness_runtime.py"
+python3 "$CLI" route --side-effect modify_security_code
+python3 "$CLI" init --task-id IMG-01 --goal "调整取图范围" --side-effect modify_security_code
+DIR=".harness/features/IMG-01"
+# 先在该任务目录准备待审阅的 access.patch
+python3 "$CLI" security-request "$DIR/state.json" --patch "$DIR/access.patch" --summary "原范围为 A，拟允许 B，其他调用方保持不变"
+```
+
+| 用户单独发送 | 效果 |
+| --- | --- |
+| `同意安全变更 <编号>` | 仅适用于本任务、本会话和这份补丁。变更原文件或扩大范围后重新提案。 |
+| `拒绝安全变更 <编号>` | 从当前计划中移除这项改动，继续其他独立工作，保留审计记录和其他审批。 |
+| `撤销安全变更 <编号>` | 使该授权失效。不会自动回滚用户文件。已落地的改动需复核，未解决时无法通过对应检查。 |
+
+### 检查范围
+
+- `advance` 在派发开发前检查已声明的授权。Git 项目在接受开发完成和交付时核对初始化以后的差异，按文件、增删方向、识别到的代码行摘要及数量匹配。原有未提交的变更计入基线。没有 Git 时，`init` 返回 `git_baseline: false`，只保留声明核验和钩子检查。
+- 钩子只处理当前目录下可定位的活动任务。任务状态保存提案摘要、路径和指纹，钩子不保存完整提示词或补丁。提案文件由提案人保管，不要把本机状态和补丁提交到公开仓库。
+- 写入前检查针对原生补丁及部分能直接识别的命令，无法覆盖所有工具。行级规则适用于常见的 IP、域名、内外网、跨域、同源、鉴权和文件访问条件。单独变化的多行配置值、动态生成代码、别名封装、忽略文件等可能漏识别。项目中的状态文件不具备防篡改能力。继续人工复核实际行为、授权来源和合法样本，不能把自动识别当作完整的权限隔离。
+
+## Codex 与本机配置
 
 模型的唯一配置项为 `config/harness.yaml` 中的 `harness.agents.codex_model`。当前值为 `gpt-6.3-astra`。角色清单 `config/agents.yaml` 已从带 Markdown 示例的文档改为可直接读取的 JSON 兼容 YAML。增减角色时同步更新角色目录、超时表、安装清单与测试。
 
 ### 两台电脑分别安装
 
-Windows 使用 `setup-windows.cmd`，macOS 使用 `setup-macos.command`。需 Python 3.11+。新安装复制本包到 `~/.agents/skills/white-harness-engineering`。已有用户级副本会优先复用，包含 `$CODEX_HOME/skills/white-harness-engineering`。两个不同副本并存、目录存在冲突或用户做过修改时停止。需要更新已有 Git 副本时，仅允许从本仓库的干净 main 分支快进。旧的非 Git 副本如有差异，请先备份并移到技能搜索目录之外。
+Windows 使用 `setup-windows.cmd`，macOS 使用 `setup-macos.command`。需 Python 3.11+。新安装复制本包到 `~/.agents/skills/white-harness-engineering`。已有用户级副本会优先复用，包含 `$CODEX_HOME/skills/white-harness-engineering`。两个不同副本并存、目录存在冲突或用户做过修改时停止。需要更新已有 Git 副本时，仅允许从本仓库的干净 main 分支快进。与原版 2.4.0 完全一致的解压安装会自动备份后升级。其他有差异的非 Git 副本请先备份并移到技能搜索目录之外。
 
 可单独运行以下命令。Windows 将 `python3` 换为 `py -3`。
 
@@ -29,7 +65,7 @@ python3 scripts/configure_codex.py --restore "/path/to/models-backup"
 
 - 缺省预览。加 `--apply` 更新 `$CODEX_HOME`（默认 `~/.codex`）的 `config.toml`、`*.config.toml`、`agents/*.toml` 和目录内引用的角色配置。为主会话、`review_model` 和 `agents.default_subagent_model` 指定同一模型。已有自定义角色保留其他字段，八个 `white_*` 角色由仓库生成。请在角色源文件中维护这些生成内容。未登记的同名文件会阻止覆盖。
 - `--project` 可重复，只处理所指项目已有的 `.codex` 目录。默认不会遍历其他仓库。启动参数、项目配置、组织策略或显式指定其他模型的指令仍可能改变实际选择。无权限、模型不可用或已切换到其他模型时停止对应派发，避免静默降级。
-- 写入前在 `$CODEX_HOME/white-harness-backups` 按批次备份。备份可能包含原配置中的私有数据，请仅在本机保管。使用安装器输出的完整恢复命令。恢复会校验摘要，保留迁移后产生的新修改。恢复范围为本次的 Codex TOML 文件，框架版本单独管理。
+- 写入前在 `$CODEX_HOME/white-harness-backups` 按批次备份。备份可能包含原配置中的私有数据，请仅在本机保管。使用安装器输出的完整恢复命令。恢复会校验摘要，保留迁移后产生的新修改。恢复范围包含本次修改的 Codex TOML 文件和用户级 `hooks.json`，框架版本单独管理。
 - `--catalog` 调用本机 `codex debug models`。LISTED 只表示目录包含该模型。NOT_LISTED 或 UNKNOWN 时仍按指定目标写入配置，请检查客户端和账号，在新会话用模型选择器或 `/model` 核对主线程，再用 `/subagents` 核对子线程。安装器不会发起模型推理。
 - 宿主负责真正的模型调用。路由返回的 `runtime_verified: false` 表示配置计划。重试、续跑和独立评审必须遵守相同模型要求。外部 OpenCodeReview 使用独立提供商，仅在既有范围和授权内运行，不会自动继承 Codex 配置。
 

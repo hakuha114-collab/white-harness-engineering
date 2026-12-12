@@ -12,6 +12,7 @@ import tempfile
 from .codex import ROOT, dispatch_plan
 from .gates import file_sha256
 from .graph import load_graph, transition_state
+from .security_changes import require_authorization
 from .state import load_state, save_state, validate_task_state
 from .status import STATUS_EXIT_CODES
 from .trace import append_event
@@ -101,11 +102,15 @@ def advance(path: Path, node: str, status: str, *, batch_id: str | None = None,
             raise ValueError("missing or unexpected host-reported Codex model")
         if node in {"human_approval", "review_approval"}:
             _check_approval(state, node, status)
+        if node in {"implement", "deliver"} and status in {"PASS", "WARN"}:
+            require_authorization(state, verify_worktree=True)
         evidence = None
         if "gate" in spec or "runner" in spec:
             evidence = _check_result(spec, status, result, batch_id)
             state["evidence"][node] = evidence
         transition_state(state, graph, status, branch=node if batch else None, batch_id=batch_id)
+        if state["current_node"] == "implement":
+            require_authorization(state)
         event = {"type": "transition", "task_id": state["task_id"], "from": node, "result": status,
                  "node": state["current_node"], "status": state["status"], "batch_id": batch_id,
                  "agent": spec.get("agent"), "reported_model": model, "evidence": evidence,

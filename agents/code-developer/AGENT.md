@@ -40,6 +40,7 @@ prev_agent: risk-controller
 1. 读取设计文档和 SPEC 文档
 2. 读取相关 Rule（`rules/coding-standards.md`, `rules/security-rules.md`）
    涉及安全逻辑或生效配置时，将这一步列为 `modify_security_code`。首次编辑前按[安全规则](../../rules/security-rules.md)逐项核对批准人和具体范围。未获同意时暂缓这部分修改，继续独立的业务工作。
+   涉及 IP、域名、内外网、同源、跨域、登录、Token 及文件访问限制时，由主会话登记并说明提案。获批后使用原样的 `apply_patch`。若写入被拒绝，保留现有行为，禁止换用其他方式写入或自行模拟用户决定。正常取图、记录 IP、调用既有登录接口等只按业务要求完成。
 3. 确认开发环境和依赖就绪
 4. 创建功能分支（`feature/task-xxx`）
 

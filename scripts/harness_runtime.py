@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -16,12 +17,17 @@ from runtime.codex import dispatch_plan
 from runtime.graph import load_graph, next_targets
 from runtime.router import route_task
 from runtime.state import checkpoint, ensure_feature_memory, load_state, validate_task_state
-from runtime.trace import replay
+from runtime.security_changes import EFFECT, describe, digest, prepare, request_change
+from runtime.trace import append_event, replay
 
 
 def cmd_init(args: argparse.Namespace) -> int:
+    if not args.workflow:
+        args.workflow = route_task({"side_effects": args.side_effect, "risk_level": args.risk_level})
     graph = load_graph(args.workflow, ROOT / "runtime/graphs")
     plan = dispatch_plan(graph)
+    if args.workflow == "security-review" and EFFECT in args.side_effect:
+        raise ValueError("a read-only review cannot authorize changes")
     base = ensure_feature_memory(
         args.task_id,
         args.goal,
@@ -29,10 +35,41 @@ def cmd_init(args: argparse.Namespace) -> int:
         root=args.root,
         risk_level=args.risk_level,
     )
-    if load_state(base / "state.json")["workflow_id"] != args.workflow:
-        raise ValueError("existing task has a different workflow, resume with its original workflow")
-    print(json.dumps({"feature_dir": str(base), "state": str(base / "state.json"),
-                      "codex": plan}, ensure_ascii=False, indent=2))
+    path = base / "state.json"
+    with locked(path):
+        state = load_state(path)
+        if state["workflow_id"] != args.workflow:
+            raise ValueError("existing task has a different workflow, resume with its original workflow")
+        prepare(state, Path.cwd(), args.side_effect)
+        guard = state["security_changes"]
+        if os.environ.get("CODEX_THREAD_ID"):
+            owner = digest(os.environ["CODEX_THREAD_ID"])
+            if guard.get("owner") not in {None, owner}:
+                # A new primary session must propose any planned edits again.
+                # Preserve the task baseline, side effects, requests and decision history.
+                guard.pop("required", None)
+            guard["owner"] = owner
+        persist(path, state)
+    print(json.dumps({"feature_dir": str(base), "state": str(path), "codex": plan,
+                      "security_change_declared": EFFECT in state["side_effects"],
+                      "git_baseline": guard["baseline"] is not None}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_security_request(args: argparse.Namespace) -> int:
+    path = Path(args.state)
+    with locked(path):
+        state = load_state(path)
+        if "security_changes" not in state:
+            raise ValueError("run init before requesting approval")
+        project = Path(state["security_changes"]["project"])
+        proposal = describe(Path(args.patch).read_text(encoding="utf-8-sig"), Path.cwd(), project, declared=True)
+        item = request_change(state, proposal, args.summary, os.environ.get("CODEX_THREAD_ID", ""), required=True)
+        persist(path, state)
+        event = {"type": "security_request", "task_id": state["task_id"], "request_id": item["id"],
+                 "files": proposal["files"], "scope_hash": item["scope_hash"]}
+        append_event(path.parent / "timeline.ndjson", event)
+    print(json.dumps({**event, "summary": args.summary}, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -44,7 +81,8 @@ def cmd_route(args: argparse.Namespace) -> int:
         "side_effects": args.side_effect,
     })
     graph = load_graph(workflow, ROOT / "runtime/graphs")
-    print(json.dumps({"workflow": workflow, "codex": dispatch_plan(graph)}, indent=2))
+    print(json.dumps({"workflow": workflow, "codex": dispatch_plan(graph), "side_effects": args.side_effect,
+                      "security_change_declared": EFFECT in args.side_effect}, indent=2))
     return 0
 
 
@@ -104,10 +142,17 @@ def build_parser() -> argparse.ArgumentParser:
     init = sub.add_parser("init", help="create feature-level task memory")
     init.add_argument("--task-id", required=True)
     init.add_argument("--goal", required=True)
-    init.add_argument("--workflow", default="normal")
+    init.add_argument("--workflow")
     init.add_argument("--risk-level", default="normal")
     init.add_argument("--root", default=".harness")
+    init.add_argument("--side-effect", action="append", default=[])
     init.set_defaults(func=cmd_init)
+
+    request = sub.add_parser("security-request", help="register the precise proposed edit without executing it")
+    request.add_argument("state")
+    request.add_argument("--patch", required=True, help="native Codex patch file")
+    request.add_argument("--summary", required=True, help="describe the previous and proposed access behavior")
+    request.set_defaults(func=cmd_security_request)
 
     route = sub.add_parser("route", help="choose a development graph or an explicitly requested security-review graph")
     route.add_argument("--task-type", default="normal")

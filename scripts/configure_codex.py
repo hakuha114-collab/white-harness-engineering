@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preview, install or restore the native Codex model policy. No inference calls."""
+"""Preview, install or restore the Codex model policy and security hooks. No inference calls."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,65 @@ def _config_files(folder: Path, primary: bool):
         yield path, True
 
 
+def hook_command(python: str, script: str, windows: bool) -> str:
+    if windows:
+        # Always quote both paths. cmd.exe expands environment variables even in quotes.
+        if any(c in python + script for c in '%!"\r\n'):
+            raise ValueError("Windows 钩子路径包含不支持的特殊字符，请检查安装目录")
+        return f'"{python}" -I -B "{script}"'
+    return shlex.join([python, "-I", "-B", script])
+
+
+def _hook_group(event: str, command: str) -> dict:
+    # Identify only intact installer groups. User edits invalidate this fingerprint.
+    fingerprint = hashlib.sha256(command.encode()).hexdigest()[:12]
+    handler = {"type": "command", "command": command,
+               "statusMessage": f"White Harness · 安全变更审批 ({fingerprint})"}
+    group = {"hooks": [handler]}
+    if event == "PreToolUse":
+        group["matcher"] = "^(apply_patch|Bash)$"
+    return group
+
+
+def _unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("hooks.json 中存在重复字段，请先检查")
+    return result
+
+
+def merge_hooks(original: bytes | None, command: str) -> bytes:
+    config = {} if original is None else json.loads(original.decode("utf-8-sig"), object_pairs_hook=_unique_keys)
+    if not isinstance(config, dict) or not isinstance(config.setdefault("hooks", {}), dict):
+        raise ValueError("请检查 hooks.json 的 hooks 对象")
+    changed = False
+    for event in ("PreToolUse", "UserPromptSubmit"):
+        groups = config["hooks"].setdefault(event, [])
+        if not isinstance(groups, list):
+            raise ValueError(f"请检查 hooks.json 的 {event} 数组")
+        updated = []
+        found = False
+        for group in groups:
+            handlers = group.get("hooks") if isinstance(group, dict) else None
+            if not isinstance(handlers, list) or not all(isinstance(h, dict) for h in handlers):
+                raise ValueError(f"请检查 hooks.json 的 {event} 钩子组")
+            previous = handlers[0].get("command") if len(handlers) == 1 else None
+            if isinstance(previous, str) and group == _hook_group(event, previous):
+                if not found:
+                    updated.append(_hook_group(event, command))
+                found = True
+            else:
+                updated.append(group)
+        if not found:
+            updated.append(_hook_group(event, command))
+        if groups != updated:
+            config["hooks"][event] = updated
+            changed = True
+    if not changed and original is not None:
+        return original
+    return (json.dumps(config, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
+
+
 def changes(home: Path, projects: list[Path]) -> dict[Path, tuple[bytes | None, bytes]]:
     import tomllib
 
@@ -77,6 +137,13 @@ def changes(home: Path, projects: list[Path]) -> dict[Path, tuple[bytes | None, 
             plan[target] = (old, data)
         else:
             plan.pop(target, None)
+    hooks = home / "hooks.json"
+    original = _read(hooks)
+    command = hook_command(str(Path(sys.executable).absolute()), str(ROOT / "scripts/security_hook.py"),
+                           sys.platform == "win32")
+    updated = merge_hooks(original, command)
+    if updated != original:
+        plan[hooks] = (original, updated)
     return plan
 
 
@@ -151,8 +218,10 @@ def restore(home: Path, backup: Path) -> None:
     plan = {}
     for index, entry in enumerate(manifest):
         target = Path(entry["file"])
+        if target.suffix != ".toml" and target != home / "hooks.json":
+            raise ValueError(f"不支持恢复该文件 {target}")
         current, original = _read(target), _read(backup / str(index))
-        if digest(original) != entry["before"] or target.suffix != ".toml":
+        if digest(original) != entry["before"]:
             raise ValueError(f"备份校验失败 {target}")
         if current == original:
             continue
@@ -202,9 +271,14 @@ def main() -> int:
         if listed != "LISTED":
             print("目录未确认该模型。请核对客户端版本、登录账号及模型选择器。")
     if args.apply:
+        script = ROOT / "scripts/security_hook.py"
+        if script.is_symlink() or not script.is_file():
+            raise ValueError("请检查安装包中的 scripts/security_hook.py")
         backup = install(home, plan)
         if backup:
             print(f'恢复配置请运行 "{sys.executable}" "{Path(__file__).resolve()}" --home "{home}" --restore "{backup}"')
+        print("请在 Codex 中打开 /hooks，核对并信任 White Harness 的 PreToolUse 和 UserPromptSubmit。")
+        print("新钩子在信任前不会运行。")
         print("配置已核对。请在新会话核对主线程和子线程的实际模型。")
     elif plan:
         print("仅预览。传入 --apply 执行配置迁移。")

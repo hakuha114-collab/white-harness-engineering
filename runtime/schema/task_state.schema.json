@@ -40,6 +40,17 @@
         "merge": {"type": "string", "minLength": 1}
       }
     },
+    "side_effects": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "security_changes": {
+      "type": "object", "required": ["project", "requests", "baseline"],
+      "properties": {
+        "project": {"type": "string", "minLength": 1},
+        "requests": {"type": "object"},
+        "required": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "owner": {"type": "string"},
+        "baseline": {"type": ["object", "null"]}
+      }
+    },
     "review_runs": {
       "type": "array",
       "items": {
@@ -79,7 +90,7 @@
         "required": ["effect", "status"],
         "properties": {
           "effect": {"type": "string"},
-          "status": {"enum": ["REQUESTED", "APPROVED", "REJECTED"]},
+          "status": {"enum": ["REQUESTED", "APPROVED", "REJECTED", "REVOKED"]},
           "approved_by": {"type": "string"},
           "approved_at": {"type": "string"}
         }

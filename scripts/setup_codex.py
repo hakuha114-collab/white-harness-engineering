@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -18,8 +19,18 @@ ORIGINS = {f"{prefix}{REPO}{suffix}" for suffix in ("", ".git") for prefix in (
     "https://github.com/", "git@github.com:", "ssh://git@github.com/")}
 
 
+# GitHub main e8cda5e, exact 2.4.0 ZIP payload installed by setup_codex.py.
+ZIP_240 = "5878f072b55c382ed32c055b3cd8e5d94af44fcaf777aa796fc89c855dfa4375"
+SECURITY_FILES = (
+    "runtime/change_delta.py", "tests/test_change_delta.py",
+    "runtime/change_scope.py", "runtime/security_changes.py", "scripts/security_hook.py",
+    "tests/test_change_scope.py", "tests/test_security_changes.py", "tests/test_security_hook.py",
+)
+
+
 def package_files():
     """Explicit release manifest. Never copy a developer's whole working tree."""
+    yield from map(Path, SECURITY_FILES)
     groups = {
         "": "SKILL.md skill.json README.md USAGE.md CHANGELOG.md SPEC.md ARCHITECTURE.md "
             "setup-macos.command setup-windows.cmd",
@@ -125,21 +136,63 @@ def validate(root, files, *, allow_missing=False):
             raise ValueError(f"安装包不完整，请重新下载并解压 main：{root / relative}")
 
 
+def zip_digest(root, files):
+    """Hash only manifest files. Even an extra empty folder blocks replacement."""
+    names = {file for file in files if file.as_posix() not in SECURITY_FILES}
+    directories = {parent for file in names for parent in file.parents}
+    expected = names | (directories - {Path(".")})
+    children = {folder: set() for folder in directories}
+    for path in expected:
+        children[path.parent].add(path.name)
+    for folder in sorted(directories, key=lambda p: len(p.parts)):
+        check_path(root / folder)
+        if not (root / folder).is_dir():
+            return None
+        if {p.name for p in (root / folder).iterdir()} != children[folder]:
+            return None
+    digest = hashlib.sha256()
+    for name in sorted(p.as_posix() for p in names):
+        path = root / name
+        check_path(path)
+        if not path.is_file():
+            return None
+        digest.update(name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def replace_zip(destination, staged, codex, files):
+    backups = codex / "white-harness-backups"
+    check_path(backups)
+    backups.mkdir(mode=0o700, parents=True, exist_ok=True)
+    backup = Path(tempfile.mkdtemp(dir=backups, prefix="package-2.4.0-")) / NAME
+    destination.rename(backup)
+    try:
+        if zip_digest(backup, files) != ZIP_240:
+            raise ValueError("旧版本在安装期间发生变化，已停止升级")
+        staged.rename(destination)
+    except BaseException:
+        backup.rename(destination)
+        raise
+    print(f"旧版技能备份 {backup}")
+
+
 def install(source, home, codex):
     destination = target(home, codex)
     files = list(package_files())
     validate(source, files)
+    upgrade_zip = False
     if destination.exists() and any(destination.iterdir()):
         if source.samefile(destination):
             return destination
         validate(destination, files, allow_missing=True)
-        for relative in files:
-            path = destination / relative
-            if not path.is_file() or path.read_bytes() != (source / relative).read_bytes():
-                update(destination)
-                validate(destination, files)
-                break
-        return destination
+        if all((destination / f).is_file() and (destination / f).read_bytes() == (source / f).read_bytes()
+               for f in files):
+            return destination
+        if zip_digest(destination, files) != ZIP_240:
+            update(destination)
+            validate(destination, files)
+            return destination
+        upgrade_zip = True
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
@@ -147,6 +200,9 @@ def install(source, home, codex):
         for relative in files:
             (staged / relative).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / relative, staged / relative)
+        if upgrade_zip:
+            replace_zip(destination, staged, codex, files)
+            return destination
         if destination.exists():
             destination.rmdir()  # Only succeeds if the directory is still empty.
         staged.rename(destination)

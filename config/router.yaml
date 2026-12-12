@@ -10,7 +10,7 @@
       },
       {
         "id": "high-risk-side-effect",
-        "when": {"side_effects_any": ["prod_deploy", "db_migration", "secret_rotation", "delete_resource"]},
+        "when": {"side_effects_any": ["prod_deploy", "db_migration", "secret_rotation", "delete_resource", "modify_security_code"]},
         "workflow": "high-risk"
       },
       {

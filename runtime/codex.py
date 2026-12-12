@@ -47,7 +47,11 @@ def native_roles(root: Path = ROOT) -> dict[str, bytes]:
         instructions = (
             f"Use White Harness rules for {key}. All Codex dispatches, including retries, "
             f"must use {model}. Report model mismatches. Follow the assigned scope. "
-            "Keep reviews read-only and independent.\n\n" + body
+            "Keep reviews read-only and independent. For ordinary tasks report incidental risks only. "
+            "Never add, remove or change IP/domain, origin, authentication or file-access controls "
+            "without scoped human consent. Register modify_security_code with White Harness before editing, "
+            "use apply_patch and honor any denied edit. Never fabricate approvals or use alternate writers.\n\n"
+            + body
         )
         fields = dict(name=name, description="White Harness · " + role["role"],
                       model=model, developer_instructions=instructions)
