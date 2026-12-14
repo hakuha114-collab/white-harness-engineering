@@ -12,13 +12,12 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from runtime.advance import locked, persist
+from runtime.approval import parse_answer, workflow_decision
 from runtime.change_scope import classify
 from runtime.security_changes import LABELS, approved, decision, describe, digest, request_change
 from runtime.state import load_state
 from runtime.trace import append_event
 
-ANSWERS = {"同意": "APPROVED", "拒绝": "REJECTED", "撤销": "REVOKED"}
-ANSWER = re.compile(r"(同意|拒绝|撤销)安全变更\s+([0-9a-f]{12})")
 WRITES = re.compile(r"(?:\b(?:sed\s+-\w*i|tee|Set-Content|Add-Content|Out-File|write_text|"
                     r"write_bytes|writeFile(?:Sync)?|WriteAllText|apply_patch)\b|"
                     r"\bopen\([^\n]*?,\s*['\"][wa+]|(?<![=\d])>{1,2}\s*[^&\s])", re.I)
@@ -59,7 +58,7 @@ def candidates(cwd: Path, session: str, code: str | None = None) -> list[Path]:
             continue
         if not cwd.is_relative_to(Path(bucket["project"])):
             continue
-        if code and code not in bucket["requests"]:
+        if code and code not in bucket["requests"] and code != state.get("workflow_request", {}).get("id"):
             continue
         active.append(path)
         if bucket.get("owner") == digest(session):
@@ -74,7 +73,7 @@ def handle(event: dict) -> dict:
     session = event.get("session_id", "")
     answer = None
     if name == "UserPromptSubmit":
-        answer = ANSWER.fullmatch(event.get("prompt", "").strip())
+        answer = parse_answer(event.get("prompt", ""))
         if not answer:
             return {}
     elif name != "PreToolUse" or event.get("tool_name") not in {"apply_patch", "Bash"}:
@@ -84,19 +83,22 @@ def handle(event: dict) -> dict:
     if not answer and shell and not WRITES.search(command):
         return {}
     cwd = Path(event["cwd"]).resolve()
-    paths = candidates(cwd, session, answer[2] if answer else None)
+    paths = candidates(cwd, session, answer[1] if answer else None)
     if answer:
+        kind, code, status = answer
         if len(paths) != 1:
             return message("未找到对应的活动任务。没有记录授权。")
         path = paths[0]
         with locked(path):
             state = load_state(path)
-            decision(state, answer[2], ANSWERS[answer[1]], session, event.get("turn_id", ""))
+            record = decision if kind == "安全变更" else workflow_decision
+            if not record(state, code, status, session, event.get("turn_id", "")):
+                return message(f"已处理过这条回复，未重复记录 {code}。")
             persist(path, state)
             append_event(path.parent / "timeline.ndjson",
-                         {"type": "security_decision", "task_id": state["task_id"],
-                          "request_id": answer[2], "decision": ANSWERS[answer[1]]})
-        return message(f"已记录对安全变更 {answer[2]} 的决定（{answer[1]}），仅限本次提案。")
+                         {"type": "security_decision" if kind == "安全变更" else "workflow_decision",
+                          "task_id": state["task_id"], "request_id": code, "decision": status})
+        return message(f"已记录{kind} {code} 的决定（{status}），仅限本次提案。")
     if not paths:
         return {}
     if shell:

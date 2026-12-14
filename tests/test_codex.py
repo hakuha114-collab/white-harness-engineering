@@ -114,7 +114,9 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(shlex.split(setup.hook_command(python, script, False)),
                          [python, "-I", "-B", script])
         self.assertEqual(setup.hook_command(r"C:\Program Files\python.exe", r"D:\a&b\security_hook.py", True),
-                         r'"C:\Program Files\python.exe" -I -B "D:\a&b\security_hook.py"')
+                         r"& 'C:\Program Files\python.exe' -I -B 'D:\a&b\security_hook.py'")
+        self.assertEqual(setup.hook_command("python.exe", "O'Neil/$env:USER.py", True),
+                         "& 'python.exe' -I -B 'O''Neil/$env:USER.py'")
         with self.assertRaises(ValueError):
             setup.hook_command("python.exe", r"D:\%APPDATA%\security_hook.py", True)
 

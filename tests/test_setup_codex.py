@@ -61,10 +61,9 @@ class SetupCodexTests(unittest.TestCase):
             self.install()
 
     def test_verified_zip_upgrade_and_backup(self):
-        files = list(setup.package_files())
+        files = set(setup.package_files()) - set(map(Path, setup.APPROVAL_FILES + setup.SECURITY_FILES))
         for path in files:
-            if path.as_posix() not in setup.SECURITY_FILES:
-                self.write(self.primary / path, "old")
+            self.write(self.primary / path, "old")
         trusted = setup.zip_digest(self.primary, files)
         self.assertIsNotNone(trusted)
         with patch.object(setup, "ZIP_240", trusted), patch("builtins.print"):
@@ -86,8 +85,39 @@ class SetupCodexTests(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         self.assertEqual(setup.zip_digest(backups[0], files), trusted)
         self.assertEqual(old.read_text(), "sample")
-        for name in setup.SECURITY_FILES:
+        for name in setup.SECURITY_FILES + setup.APPROVAL_FILES:
             self.assertTrue((self.primary / name).is_file())
+
+    def test_zip_250_manifest_and_full_archive_upgrade(self):
+        release = set(setup.package_files())
+        old = release - set(map(Path, setup.APPROVAL_FILES))
+        extras = set(map(Path, setup.ARCHIVE_EXTRAS))
+        self.assertEqual((len(old), len(old | extras)), (144, 148))
+        for variant, previous, kept in (("ZIP_250", old, set()), ("ZIP_250_FULL", old | extras, extras)):
+            with self.subTest(variant=variant):
+                for path in previous:
+                    self.write(self.primary / path, "old")
+                trusted = setup.zip_digest(self.primary, previous)
+                self.assertIsNotNone(trusted)
+                with patch.object(setup, variant, trusted), patch("builtins.print"):
+                    modified = self.primary / (".agents/skills/life-decision-guide/SKILL.md" if kept else "skill.json")
+                    self.write(modified, "custom")
+                    with self.assertRaisesRegex(ValueError, "备份"):
+                        self.install()
+                    self.assertEqual(modified.read_text(), "custom")
+                    self.write(modified, "old")
+                    extra = self.primary / "private"
+                    extra.mkdir()
+                    with self.assertRaisesRegex(ValueError, "备份"):
+                        self.install()
+                    extra.rmdir()
+                    self.assertEqual(self.install(), self.primary)
+                    self.assertEqual(self.install(), self.primary)
+                self.assertTrue(all((self.primary / p).read_text() == "sample" for p in release))
+                self.assertTrue(all((self.primary / p).read_text() == "old" for p in kept))
+                backups = (self.codex / "white-harness-backups").glob("package-2.5.0-*/" + setup.NAME)
+                self.assertIn(trusted, [setup.zip_digest(p, previous) for p in backups])
+                self.primary.rename(self.home / variant)
 
     def test_changed_zip_during_upgrade_is_rolled_back(self):
         self.write(self.primary / "SKILL.md", "old")
@@ -96,6 +126,19 @@ class SetupCodexTests(unittest.TestCase):
                 self.install()
         self.assertEqual((self.primary / "SKILL.md").read_text(), "old")
         self.assertFalse((self.primary / "scripts/security_hook.py").exists())
+
+    def test_failed_archive_extra_copy_restores_full_backup(self):
+        files = set(setup.package_files()) - set(map(Path, setup.APPROVAL_FILES))
+        files.update(map(Path, setup.ARCHIVE_EXTRAS))
+        for path in files:
+            self.write(self.primary / path, "old")
+        trusted = setup.zip_digest(self.primary, files)
+        self.assertIsNotNone(trusted)
+        staged = self.home / "staged"
+        with patch.object(shutil, "copy2", side_effect=OSError("copy interrupted")):
+            with self.assertRaisesRegex(OSError, "copy interrupted"):
+                setup.replace_zip(self.primary, staged, self.codex, ("2.5.0", files, trusted))
+        self.assertEqual(setup.zip_digest(self.primary, files), trusted)
 
     def test_symlinked_install_refused(self):
         self.primary.parent.mkdir(parents=True)

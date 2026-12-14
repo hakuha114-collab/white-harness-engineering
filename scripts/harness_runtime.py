@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from runtime.advance import advance, locked, persist
+from runtime.approval import request_workflow, status_report
 from runtime.codex import dispatch_plan
 from runtime.graph import load_graph, next_targets
 from runtime.router import route_task
@@ -48,6 +49,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                 # A new primary session must propose any planned edits again.
                 # Preserve the task baseline, side effects, requests and decision history.
                 guard.pop("required", None)
+                state.pop("workflow_request", None)
             guard["owner"] = owner
         persist(path, state)
     print(json.dumps({"feature_dir": str(base), "state": str(path), "codex": plan,
@@ -70,6 +72,25 @@ def cmd_security_request(args: argparse.Namespace) -> int:
                  "files": proposal["files"], "scope_hash": item["scope_hash"]}
         append_event(path.parent / "timeline.ndjson", event)
     print(json.dumps({**event, "summary": args.summary}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_workflow_request(args: argparse.Namespace) -> int:
+    path = Path(args.state)
+    with locked(path):
+        state = load_state(path)
+        item = request_workflow(state, os.environ.get("CODEX_THREAD_ID", ""), args.summary)
+        persist(path, state)
+        event = {"type": "workflow_request", "task_id": state["task_id"], "node": state["current_node"],
+                 "request_id": item["id"], "scope_hash": item["scope_hash"]}
+        append_event(path.parent / "timeline.ndjson", event)
+    print(json.dumps({**event, "summary": item["scope"]["summary"]}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_approval_status(args: argparse.Namespace) -> int:
+    report = status_report(load_state(args.state), os.environ.get("CODEX_THREAD_ID", ""))
+    print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -111,7 +132,7 @@ def cmd_checkpoint(args: argparse.Namespace) -> int:
 
 def cmd_advance(args: argparse.Namespace) -> int:
     outcome = advance(Path(args.state), args.node, args.status, batch_id=args.batch_id,
-                      model=args.model, result=args.result)
+                      model=args.model, result=args.result, session=os.environ.get("CODEX_THREAD_ID", ""))
     print(json.dumps(outcome, indent=2))
     return 3 if outcome["status"] == "BLOCKED" else 0
 
@@ -153,6 +174,15 @@ def build_parser() -> argparse.ArgumentParser:
     request.add_argument("--patch", required=True, help="native Codex patch file")
     request.add_argument("--summary", required=True, help="describe the previous and proposed access behavior")
     request.set_defaults(func=cmd_security_request)
+
+    workflow = sub.add_parser("approval-request", help="request a separate decision at the current checkpoint")
+    workflow.add_argument("state")
+    workflow.add_argument("--summary", required=True, help="describe the independent risk or review exception")
+    workflow.set_defaults(func=cmd_workflow_request)
+
+    info = sub.add_parser("approval-status", help="inspect decisions without approving or consuming them")
+    info.add_argument("state")
+    info.set_defaults(func=cmd_approval_status)
 
     route = sub.add_parser("route", help="choose a development graph or an explicitly requested security-review graph")
     route.add_argument("--task-type", default="normal")

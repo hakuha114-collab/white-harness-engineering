@@ -108,23 +108,27 @@ def request_change(state: dict, proposal: dict, summary: str, session: str, *, r
     return item
 
 
-def decision(state: dict, code: str, status: str, session: str, turn: str) -> None:
+def decision(state: dict, code: str, status: str, session: str, turn: str) -> bool:
     """Called for an exact user-prompt event. Never infer consent from tool or assistant text."""
     bucket = state["security_changes"]
     item = bucket["requests"][code]
     scope = item["scope"]
-    if (not session or not turn or status not in {"APPROVED", "REJECTED", "REVOKED"}
+    if (not session or not turn or item["id"] != code or status not in {"APPROVED", "REJECTED", "REVOKED"}
             or bucket.get("owner") not in {None, digest(session)}
             or scope["task_id"] != state["task_id"] or scope["project"] != bucket["project"]
             or scope["session"] not in {None, digest(session)} or digest(scope) != item["scope_hash"]
             or state["status"] == "DONE" or state["workflow_id"] == "security-review"):
         raise ValueError("invalid, changed or unrelated request")
+    proof = digest([session, turn, code, status])
+    # A retried hook delivery must never resurrect an approval after revocation.
+    if any(entry.get("evidence") == proof for entry in state["human_approvals"]):
+        return False
     if status == "APPROVED" and not originals_match(scope):
         raise ValueError("target changed since this request")
     state["human_approvals"].append({
         "effect": EFFECT, "status": status, "task_id": state["task_id"], "request_id": code,
         "scope_hash": item["scope_hash"], "approved_by": "codex-user", "approved_at": utc_now(),
-        "source": "UserPromptSubmit", "session": digest(session), "evidence": digest([session, turn, code, status]),
+        "source": "UserPromptSubmit", "session": digest(session), "evidence": proof,
     })
     if status == "REJECTED" and code in bucket.get("required", []):
         # Drop the declined work from the plan. Keep the audit trail and Git checks.
@@ -132,6 +136,7 @@ def decision(state: dict, code: str, status: str, session: str, turn: str) -> No
         if not bucket["required"]:
             del bucket["required"]
             state["side_effects"] = [effect for effect in state["side_effects"] if effect != EFFECT]
+    return True
 
 
 def originals_match(scope: dict) -> bool:
@@ -145,16 +150,19 @@ def originals_match(scope: dict) -> bool:
     return True
 
 
+def latest_decision(state: dict, effect: str, code: str) -> dict | None:
+    return next((entry for entry in reversed(state["human_approvals"])
+                 if entry.get("effect") == effect and entry.get("request_id") == code), None)
+
+
 def approved(state: dict, item: dict, session: str | None = None) -> bool:
     scope = item["scope"]
     if (scope["task_id"] != state["task_id"] or scope["project"] != state["security_changes"]["project"]
             or digest(scope) != item["scope_hash"]):
         return False
-    decisions = [d for d in state["human_approvals"] if d.get("effect") == EFFECT
-                 and d.get("request_id") == item["id"]]
-    if not decisions:
+    latest = latest_decision(state, EFFECT, item["id"])
+    if not latest:
         return False
-    latest = decisions[-1]
     if (latest.get("scope_hash") != item["scope_hash"] or latest.get("task_id") != state["task_id"]
             or state["security_changes"].get("owner") not in {None, latest.get("session")}
             or scope["session"] not in {None, latest.get("session")}
@@ -169,7 +177,8 @@ def require_authorization(state: dict, *, verify_worktree: bool = False) -> None
     requests = bucket.get("requests", {})
     if EFFECT in state.get("side_effects", []) or "required" in bucket:
         required_ids = bucket.get("required", [])
-        if not required_ids or any(k not in requests or not approved(state, requests[k]) for k in required_ids):
+        if not required_ids or any(k not in requests or requests[k]["id"] != k
+                                   or not approved(state, requests[k]) for k in required_ids):
             raise ValueError("modify_security_code requires explicit approval of the proposed change")
     if not verify_worktree or bucket.get("baseline") is None:
         return

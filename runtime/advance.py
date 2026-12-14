@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import tempfile
 
+from .approval import CHECKPOINTS, check_dispatch, consume
 from .codex import ROOT, dispatch_plan
 from .gates import file_sha256
 from .graph import load_graph, transition_state
@@ -70,17 +71,8 @@ def _check_result(spec: dict, status: str, result_path: Path | None, batch_id: s
             "batch_id": batch_id}
 
 
-def _check_approval(state: dict, node: str, status: str) -> None:
-    # A workflow decision cannot substitute for a separate approval of a side effect.
-    decisions = [entry for entry in state["human_approvals"] if entry.get("effect") == node]
-    expected = {"PASS": "APPROVED", "FAIL": "REJECTED"}.get(status)
-    if not expected or not decisions or decisions[-1].get("status") != expected or decisions[-1].get("used"):
-        raise ValueError(f"missing fresh human decision for {node}")
-    decisions[-1]["used"] = True
-
-
 def advance(path: Path, node: str, status: str, *, batch_id: str | None = None,
-            model: str | None = None, result: Path | None = None) -> dict:
+            model: str | None = None, result: Path | None = None, session: str | None = None) -> dict:
     with locked(path):
         state = load_state(path)
         problems = validate_task_state(state)
@@ -100,21 +92,25 @@ def advance(path: Path, node: str, status: str, *, batch_id: str | None = None,
             raise ValueError("unknown or terminal node")
         if model != plan["nodes"].get(node, {}).get("model"):
             raise ValueError("missing or unexpected host-reported Codex model")
-        if node in {"human_approval", "review_approval"}:
-            _check_approval(state, node, status)
+        decisions = consume(state, node, status, session or "") if node in CHECKPOINTS else []
         if node in {"implement", "deliver"} and status in {"PASS", "WARN"}:
             require_authorization(state, verify_worktree=True)
+            check_dispatch(state, session)
         evidence = None
         if "gate" in spec or "runner" in spec:
             evidence = _check_result(spec, status, result, batch_id)
             state["evidence"][node] = evidence
+        entering = node in {"human_approval", "risk", "start", "plan"} and not state.get("rollback_resume")
         transition_state(state, graph, status, branch=node if batch else None, batch_id=batch_id)
         if state["current_node"] == "implement":
             require_authorization(state)
+            check_dispatch(state, session, initial=entering)
         event = {"type": "transition", "task_id": state["task_id"], "from": node, "result": status,
                  "node": state["current_node"], "status": state["status"], "batch_id": batch_id,
                  "agent": spec.get("agent"), "reported_model": model, "evidence": evidence,
                  "opened_batch": state.get("fan_out", {}).get("batch_id") if not batch_id else None}
+        if decisions:
+            event["decision_ids"] = decisions
         persist(path, state)
         append_event(path.parent / "timeline.ndjson", event)
         active = state.get("fan_out", {}).get("pending", [state["current_node"]])
