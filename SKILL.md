@@ -2,7 +2,7 @@
 name: white-harness-engineering
 description: AI 研发全流程工程管控框架。触发：写/审 SPEC、代码审查、写测试、修 Bug、重构、部署、项目初始化，或需强制 AI 开发遵循先思考再编码、简洁优先、精准修改、目标驱动验证。支持分级工作流和代码评审；安全审查按用户要求启动，安全相关代码或配置在真人批准具体改动后才可修改。
 metadata:
-  version: "2.5.0"
+  version: "2.5.1"
   agent_created: "true"
 ---
 
@@ -36,6 +36,8 @@ Do not use it for casual Q&A that does not touch software delivery or project ma
 - 保留现有防护和功能回归。已有系统和工具的操作权限、凭据保密、生产变更审批照常执行。将任务的授权范围传给设计、实现、评审和测试角色。具体判定见 [安全规则](rules/security-rules.md) 和 [生产取图案例](assets/lesson-learned/2026-11-30-生产取图与安全审查范围.md)。
 
 在 Codex 中，按[运行指南](docs/runtime.md)逐项登记提案。主会话先说明真实调用方、受影响的合法请求、原行为和新行为，再由用户单独回复带编号的决定。禁止让智能体模拟审批事件、代填状态或绕过被拒绝的写入。拒绝一项额外限制后，保持原行为并继续其余业务工作。
+
+同一任务、会话及原始补丁只需一次明确的编号决定。用户回复后，先用 `approval-status <state>` 查看记录。只有安全变更需要审批且风险检查通过时，直接推进 `human_approval`，不要另发流程提案。若缺少回执，先排查钩子启动和信任状态，不能从聊天记录补写。独立风险、回退或评审例外用 `approval-request` 登记当前节点，由真人单独决定。
 
 ## Codex dispatch
 

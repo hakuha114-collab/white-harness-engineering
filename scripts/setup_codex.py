@@ -21,6 +21,14 @@ ORIGINS = {f"{prefix}{REPO}{suffix}" for suffix in ("", ".git") for prefix in (
 
 # GitHub main e8cda5e, exact 2.4.0 ZIP payload installed by setup_codex.py.
 ZIP_240 = "5878f072b55c382ed32c055b3cd8e5d94af44fcaf777aa796fc89c855dfa4375"
+# GitHub main 924e191, either the installer manifest or the entire extracted ZIP.
+ZIP_250 = "cc959c11c1bd085c7c7277acffe09b61f061d545ec8212602d461aef25961f0f"
+ZIP_250_FULL = "e308f9d2684ec8038a633cfffa5a669bb86c9e83457224cc6132a5f2bf369bd8"
+ARCHIVE_EXTRAS = (
+    ".gitignore", "RELEASE_NOTES_v2.0.0.md", "RELEASE_NOTES_v2.3.0.md",
+    ".agents/skills/life-decision-guide/SKILL.md",
+)
+APPROVAL_FILES = ("runtime/approval.py", "tests/test_approval.py", "tests/test_approval_flow.py")
 SECURITY_FILES = (
     "runtime/change_delta.py", "tests/test_change_delta.py",
     "runtime/change_scope.py", "runtime/security_changes.py", "scripts/security_hook.py",
@@ -30,6 +38,7 @@ SECURITY_FILES = (
 
 def package_files():
     """Explicit release manifest. Never copy a developer's whole working tree."""
+    yield from map(Path, APPROVAL_FILES)
     yield from map(Path, SECURITY_FILES)
     groups = {
         "": "SKILL.md skill.json README.md USAGE.md CHANGELOG.md SPEC.md ARCHITECTURE.md "
@@ -138,7 +147,7 @@ def validate(root, files, *, allow_missing=False):
 
 def zip_digest(root, files):
     """Hash only manifest files. Even an extra empty folder blocks replacement."""
-    names = {file for file in files if file.as_posix() not in SECURITY_FILES}
+    names = set(files)
     directories = {parent for file in names for parent in file.parents}
     expected = names | (directories - {Path(".")})
     children = {folder: set() for folder in directories}
@@ -160,15 +169,34 @@ def zip_digest(root, files):
     return digest.hexdigest()
 
 
-def replace_zip(destination, staged, codex, files):
+def previous_zip(root, files):
+    """Identify an unmodified, known release by its exact tree and file bytes."""
+    v250 = set(files) - set(map(Path, APPROVAL_FILES))
+    v240 = v250 - set(map(Path, SECURITY_FILES))
+    for version, paths, expected in (
+        ("2.4.0", v240, ZIP_240),
+        ("2.5.0", v250, ZIP_250),
+        ("2.5.0", v250 | set(map(Path, ARCHIVE_EXTRAS)), ZIP_250_FULL),
+    ):
+        if zip_digest(root, paths) == expected:
+            return version, paths, expected
+    return None
+
+
+def replace_zip(destination, staged, codex, previous):
+    version, paths, expected = previous
     backups = codex / "white-harness-backups"
     check_path(backups)
     backups.mkdir(mode=0o700, parents=True, exist_ok=True)
-    backup = Path(tempfile.mkdtemp(dir=backups, prefix="package-2.4.0-")) / NAME
+    backup = Path(tempfile.mkdtemp(dir=backups, prefix=f"package-{version}-")) / NAME
     destination.rename(backup)
     try:
-        if zip_digest(backup, files) != ZIP_240:
+        if zip_digest(backup, paths) != expected:
             raise ValueError("旧版本在安装期间发生变化，已停止升级")
+        # Preserve the four verified archive-only files even with a manifest-only source.
+        for relative in paths.intersection(map(Path, ARCHIVE_EXTRAS)):
+            (staged / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(backup / relative, staged / relative)
         staged.rename(destination)
     except BaseException:
         backup.rename(destination)
@@ -180,7 +208,7 @@ def install(source, home, codex):
     destination = target(home, codex)
     files = list(package_files())
     validate(source, files)
-    upgrade_zip = False
+    previous = None
     if destination.exists() and any(destination.iterdir()):
         if source.samefile(destination):
             return destination
@@ -188,11 +216,11 @@ def install(source, home, codex):
         if all((destination / f).is_file() and (destination / f).read_bytes() == (source / f).read_bytes()
                for f in files):
             return destination
-        if zip_digest(destination, files) != ZIP_240:
+        previous = previous_zip(destination, files)
+        if previous is None:
             update(destination)
             validate(destination, files)
             return destination
-        upgrade_zip = True
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
@@ -200,8 +228,8 @@ def install(source, home, codex):
         for relative in files:
             (staged / relative).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / relative, staged / relative)
-        if upgrade_zip:
-            replace_zip(destination, staged, codex, files)
+        if previous:
+            replace_zip(destination, staged, codex, previous)
             return destination
         if destination.exists():
             destination.rmdir()  # Only succeeds if the directory is still empty.

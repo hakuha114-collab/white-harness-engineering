@@ -10,7 +10,32 @@ White Harness 2.0 upgrades the repository from a prompt-and-document framework t
 - Review engine selection: ordinary code reviews use the built-in reviewer. Explicit security reviews may use OpenCodeReview when the user permits the engine, the workflow selects it, and provider transfer permissions apply.
 - Trace/Replay: `timeline.ndjson` is append-only and replayable by `scripts/harness_runtime.py replay`.
 
-## v2.5 · 安全变更审批
+## v2.5.1 · 安全变更审批
+
+### 一次决定的适用范围
+
+普通高风险任务从 `risk` 以 PASS 到达 `human_approval` 时，如果唯一副作用为 `modify_security_code`，同一主会话中每份必需提案的最新有效决定可同时用于这次开发准入。决定保留原始效果、来源与补丁摘要。进入开发时记下 `workflow_use` 及对应事件中的 `decision_ids`，不创建第二份同意。写入仍须核对原始文件、实际补丁及授权有效性。范围变了就另行提案。后续撤销仍有效。
+
+只接受单独一条带编号的完整回复，支持整行加粗。解释、引用、含附加文字的消息和单独的“同意”都不会生效。相同事件重投不会重新授权。多个补丁分别确认，不得用一次确认批准其他补丁。审批不会授权无关的提交、推送、部署、删除或审查操作。
+
+```bash
+# 查看回执，不会生成或消耗授权。使用原主会话的环境。
+python3 "$CLI" approval-status "$DIR/state.json"
+# 仅在开发节点的有效决定已具备时推进。失败不会消耗授权。
+python3 "$CLI" advance "$DIR/state.json" --node human_approval --status PASS
+```
+
+若回执仍为 PENDING，请核对活动任务、会话、工具事件和 /hooks 的执行结果。Windows 旧版带引号的可执行路径缺少 PowerShell 调用运算符。更新后确认两个命令都以 `&` 调用已安装的 Python，指向实际技能目录，重新信任并开启新会话。不要从历史对话、日志、助手消息或测试数据重建用户决定。未登记的授权不能放行。
+
+### 独立的流程决定
+
+风险未通过、另有副作用、回退恢复和评审例外均保留独立检查。只有当前确实需要独立决定的节点才用下列命令。它只登记提案。不要在已经满足一次授权条件的任务上重复发起。
+
+```bash
+python3 "$CLI" approval-request "$DIR/state.json" --summary "说明独立风险或评审例外及影响"
+```
+
+在登记任务的同一主会话中单独发送 `同意流程审批 <编号>`、`拒绝流程审批 <编号>` 或 `撤销流程审批 <编号>`。同意对应 PASS，拒绝对应 FAIL。撤销使该决定失效。该提案绑定当前任务、会话、节点和证据上下文，离开节点后失效。流程决定不能授权具体安全补丁。
 
 普通业务开发沿用现有接口契约和防护。记录 IP、下载已有权限内的图片、撰写文档或增加测试通常无需安全变更提案。若打算让下载器只接受公网地址，先说明这会不会挡住生产对象存储、局域网设备等合法来源。普通审查只报告额外风险。专项审查仍按用户授权运行，不能借审查权限写入产品。
 
@@ -18,7 +43,7 @@ White Harness 2.0 upgrades the repository from a prompt-and-document framework t
 
 1. 在两台电脑各自完成下方安装。进入 Codex CLI 的 [`/hooks`](https://developers.openai.com/codex/hooks/) 检查命令指向本机安装目录的 `scripts/security_hook.py`，分别审阅并信任 `PreToolUse` 与 `UserPromptSubmit`，再开启新会话。安装器不替用户信任钩子。
 2. 每个写入任务都由主会话从项目根目录运行 `init`，包括 trivial 和 normal。使用原任务编号续跑时保留原基线。升级前的在途任务须先人工复核已有差异，再用原工作流初始化。避免在同一 Git 工作区并行修改相同文件。使用自定义状态目录时，为启动 Codex 的环境设置 `WHITE_HARNESS_STATE`，值为该任务 `state.json` 的绝对路径。
-3. 已计划改变安全行为时，在 `route` 和 `init` 都声明 `--side-effect modify_security_code`。默认进入 high-risk 并保留原来的人工审批。由主会话准备独立的 Codex 原生补丁（以 `*** Begin Patch` 开头），存入任务目录。通过 `security-request` 登记提案，此命令不会执行补丁。摘要要描述前后差异，不要写入令牌、用户信息或其他秘密。
+3. 已计划改变安全行为时，在 `route` 和 `init` 都声明 `--side-effect modify_security_code`。默认进入 high-risk 并执行上文的审批规则。由主会话准备独立的 Codex 原生补丁（以 `*** Begin Patch` 开头），存入任务目录。通过 `security-request` 登记提案，此命令不会执行补丁。摘要要描述前后差异，不要写入令牌、用户信息或其他秘密。
 4. 主会话展示文件、实际行为变化、受影响的合法样本、回归方案和命令返回的 `request_id`。用户在同一会话单独发送下表中的决定，用返回的 12 位编号替换占位符。仅回复“同意”、同意审查或同意发布都不会批准补丁。
 5. 进入 `implement` 后用 `apply_patch` 提交获批原文。若开发中临时新增限制，钩子会拒绝识别到的补丁并返回提案编号。先拆开不相关的业务代码，再对独立提案说明影响并取得同意。不得改用其他写入方式规避拒绝。无钩子时先补全配置，暂缓相关安全变更。
 
@@ -52,7 +77,7 @@ python3 "$CLI" security-request "$DIR/state.json" --patch "$DIR/access.patch" --
 
 ### 两台电脑分别安装
 
-Windows 使用 `setup-windows.cmd`，macOS 使用 `setup-macos.command`。需 Python 3.11+。新安装复制本包到 `~/.agents/skills/white-harness-engineering`。已有用户级副本会优先复用，包含 `$CODEX_HOME/skills/white-harness-engineering`。两个不同副本并存、目录存在冲突或用户做过修改时停止。需要更新已有 Git 副本时，仅允许从本仓库的干净 main 分支快进。与原版 2.4.0 完全一致的解压安装会自动备份后升级。其他有差异的非 Git 副本请先备份并移到技能搜索目录之外。
+Windows 使用 `setup-windows.cmd`，macOS 使用 `setup-macos.command`。需 Python 3.11+。新安装复制本包到 `~/.agents/skills/white-harness-engineering`。已有用户级副本会优先复用，包含 `$CODEX_HOME/skills/white-harness-engineering`。两个不同副本并存、目录存在冲突或用户做过修改时停止。需要更新已有 Git 副本时，仅允许从本仓库的干净 main 分支快进。与清单一致的 2.4.0、2.5.0 解压安装和 2.5.0 完整 ZIP 会自动备份后升级。其他有差异的非 Git 副本请先备份并移到技能搜索目录之外。
 
 可单独运行以下命令。Windows 将 `python3` 换为 `py -3`。
 
@@ -90,7 +115,7 @@ python3 scripts/harness_runtime.py advance "$STATE" --node style_gate --batch-id
 | 有 `gate` 或 `runner` 的节点 | `--result` 传对应程序的 JSON 文件。状态须匹配。通过的门禁还要核对原始证据。兼有角色及门禁时两项都传。 |
 | 并行检查 | 以分支名作为 `--node`，同时提供 `--batch-id`。文件放到同名批次目录下。重复、旧批次和缺项不会使流程完成。 |
 | 合流 | 全部回执齐备后进入 `verify_merge`。按原图推进到 `review_engine`，再单独完成独立评审。 |
-| 人工审批 | 真人决定须由宿主记入 `human_approvals`，`effect` 对应 `human_approval` 或 `review_approval`。APPROVED 对应 PASS，REJECTED 对应 FAIL。每条记录只用一次，独立副作用授权仍按原策略执行。 |
+| 人工审批 | 符合上述单次授权条件的开发准入使用原决定。其余真人决定须由宿主记入 `human_approvals`，`effect` 对应 `human_approval` 或 `review_approval`。APPROVED 对应 PASS，REJECTED 对应 FAIL。每条记录只用一次，独立副作用授权仍按原策略执行。 |
 
 `feature` 和 `high-risk` 分别等待样式、范围检查和单元或覆盖率结果。未请求专项审查时仍按原检查器的 WARN 路径处理。报告分支须先交回报告，阻断终点不可通过重复 PASS 解除。超过预算进入人工审批时按 `rollback_resume` 记录恢复目标。旧版本只有 `fan_out:…` 字符串而无批次明细的任务，请从开发前的完整检查点重新运行并行验证。
 

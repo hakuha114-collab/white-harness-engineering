@@ -51,10 +51,13 @@ def _config_files(folder: Path, primary: bool):
 
 def hook_command(python: str, script: str, windows: bool) -> str:
     if windows:
-        # Always quote both paths. cmd.exe expands environment variables even in quotes.
-        if any(c in python + script for c in '%!"\r\n'):
+        # Codex starts Windows command hooks with PowerShell. A quoted executable
+        # alone evaluates to a string. Invoke it explicitly, with literal paths.
+        if any(c in python + script for c in '%!"\r\n\0\u2018\u2019\u201a\u201b'):
             raise ValueError("Windows 钩子路径包含不支持的特殊字符，请检查安装目录")
-        return f'"{python}" -I -B "{script}"'
+        def literal(path: str) -> str:
+            return "'" + path.replace("'", "''") + "'"
+        return f"& {literal(python)} -I -B {literal(script)}"
     return shlex.join([python, "-I", "-B", script])
 
 

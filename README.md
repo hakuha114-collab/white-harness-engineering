@@ -4,13 +4,13 @@
 >
 > v2.0 起，框架从「文档驱动」升级为「可执行的 Harness Runtime」：规则不再只是写在 Markdown 里的约定，而是由真实脚本与状态机强制执行。
 
-![version](https://img.shields.io/badge/version-2.5.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
+![version](https://img.shields.io/badge/version-2.5.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
 
-> **当前版本：v2.5.0** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
+> **当前版本：v2.5.1** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
 
 ## Codex 快速升级
 
-v2.5.0 增加了安全变更审批。普通开发发现额外风险时只报告。若计划更改 IP、域名、内外网、同源、跨域、登录、Token 或文件访问限制，先说明哪些合法请求会受影响，再按提案取得你的同意。拒绝额外限制后，继续其余业务工作。
+v2.5.1 修复了 Windows 钩子启动和重复审批。风险检查通过且仅有具体安全提案时，同一会话中每份提案明确同意一次即可进入开发。独立风险和评审例外仍需分别核对。普通开发发现额外风险时只报告。若计划更改 IP、域名、内外网、同源、跨域、登录、Token 或文件访问限制，先说明哪些合法请求会受影响，再按提案取得你的同意。拒绝额外限制后，继续其余业务工作。
 
 主会话、默认子智能体、`/review` 和八个 White Harness 角色的目标模型统一为 **GPT-6.3 Astra**。从本仓库下载并解压源码，或在最新的本地副本中运行。需要 Python 3.11 或更新版本。
 
@@ -19,7 +19,7 @@ v2.5.0 增加了安全变更审批。普通开发发现额外风险时只报告�
 | Windows | 双击 `setup-windows.cmd` | `py -3 scripts/configure_codex.py` |
 | macOS | 打开 `setup-macos.command` 或运行 `bash setup-macos.command` | `python3 scripts/configure_codex.py` |
 
-安装器会在当前用户目录部署 White Harness，备份并更新 Codex 模型配置，合并已有的 `hooks.json`。它保留原有推理强度、审批、权限、MCP 和提供商设置。**安装后在 Codex CLI 输入 `/hooks`，审阅并信任 White Harness 的 `PreToolUse` 和 `UserPromptSubmit`，然后新开会话。** 请在新会话核对主线程和子线程。项目覆盖、备份恢复、模型目录状态和并行任务升级步骤见 [运行指南](docs/runtime.md)。
+安装器会在当前用户目录部署 White Harness，备份并更新 Codex 模型配置，合并已有的 `hooks.json`。它保留原有推理强度、审批、权限、MCP 和提供商设置。**Windows 旧版升级会更换命令。安装后在 Codex CLI 输入 `/hooks`，审阅并信任 White Harness 的 `PreToolUse` 和 `UserPromptSubmit`，然后新开会话。** 请在新会话核对主线程和子线程。项目覆盖、备份恢复、模型目录状态和并行任务升级步骤见 [运行指南](docs/runtime.md)。
 
 ## 🎯 项目定位
 
