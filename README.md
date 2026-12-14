@@ -4,13 +4,13 @@
 >
 > v2.0 起，框架从「文档驱动」升级为「可执行的 Harness Runtime」：规则不再只是写在 Markdown 里的约定，而是由真实脚本与状态机强制执行。
 
-![version](https://img.shields.io/badge/version-2.5.1-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
+![version](https://img.shields.io/badge/version-2.5.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
 
-> **当前版本：v2.5.1** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
+> **当前版本：v2.5.2** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
 
 ## Codex 快速升级
 
-v2.5.1 修复了 Windows 钩子启动和重复审批。风险检查通过且仅有具体安全提案时，同一会话中每份提案明确同意一次即可进入开发。独立风险和评审例外仍需分别核对。普通开发发现额外风险时只报告。若计划更改 IP、域名、内外网、同源、跨域、登录、Token 或文件访问限制，先说明哪些合法请求会受影响，再按提案取得你的同意。拒绝额外限制后，继续其余业务工作。
+v2.5.2 将日常开发中顺带发现的问题[单独记录](docs/runtime.md)，无需停下来逐项审批。未授权的访问条件改动仍会被拦下，其他开发和测试继续。交付时一次汇总。若你要求实际改变业务访问条件，仍需明确同意具体提案。同一范围符合条件时只确认一次。
 
 主会话、默认子智能体、`/review` 和八个 White Harness 角色的目标模型统一为 **GPT-6.3 Astra**。从本仓库下载并解压源码，或在最新的本地副本中运行。需要 Python 3.11 或更新版本。
 

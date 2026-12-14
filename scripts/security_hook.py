@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime.advance import locked, persist
 from runtime.approval import parse_answer, workflow_decision
 from runtime.change_scope import classify
-from runtime.security_changes import LABELS, approved, decision, describe, digest, request_change
+from runtime.findings import record
+from runtime.security_changes import LABELS, approved, decision, describe, digest
 from runtime.state import load_state
 from runtime.trace import append_event
 
@@ -68,6 +69,20 @@ def candidates(cwd: Path, session: str, code: str | None = None) -> list[Path]:
     return owned or unbound or active
 
 
+def skip_write(path: Path, state: dict, session: str, source: str, files: list[str],
+               kinds: set[str], fingerprint: str) -> dict:
+    """Record only the affected operation. An incidental write is not a proposal."""
+    if not session or state["security_changes"].get("owner") not in {None, digest(session)}:
+        return deny("无法将此写入归入当前会话。跳过该改动，继续独立工作。")
+    reason = "涉及" + "、".join(LABELS[k] for k in sorted(kinds))
+    item = record(path, state, session, source=source, files=files, reason=reason,
+                  impact="可能改变业务访问条件，本次写入已拦截。", fingerprint=fingerprint)
+    target = f"（{', '.join(item['files'])}）" if files else ""
+    pending = "已登记的必需提案仍须核对原授权。" if state["security_changes"].get("required") else ""
+    return deny(f"已记录 {item['id']}，{reason}{target}。跳过这次写入，保持原访问条件。"
+                f"{pending}不要反复询问或重试，拆出独立的普通改动继续开发和测试。")
+
+
 def handle(event: dict) -> dict:
     name = event.get("hook_event_name")
     session = event.get("session_id", "")
@@ -104,16 +119,22 @@ def handle(event: dict) -> dict:
     if shell:
         # Inspect literal shell write bodies as well as unquoted arguments.
         bodies = re.findall(r"""['"]([^'"\n]+)['"]""", command)
-        if classify("command.sh", [], command.splitlines() + bodies):
-            return deny("命令可能改变访问控制。请用独立的 apply_patch 提交拟议变更，先核对授权。")
-        return {}
+        kinds = classify("command.sh", [], command.splitlines() + bodies)
+        if not kinds:
+            return {}
+        if len(paths) != 1:
+            return deny("多个任务共用此目录，无法归档。跳过该命令，继续独立工作。")
+        path = paths[0]
+        with locked(path):
+            state = load_state(path)
+            return skip_write(path, state, session, "Bash", [], kinds, digest(command))
     # An ordinary patch is unaffected even if several independent tasks share this checkout.
     project = Path(load_state(paths[0])["security_changes"]["project"])
     proposal = describe(command, cwd, project)
     if len(paths) != 1:
         if not proposal["files"]:
             return {}
-        return deny("多个任务共用此目录。请先用 WHITE_HARNESS_STATE 指定当前任务。")
+        return deny("多个任务共用此目录，无法归档。跳过该补丁，继续独立工作。可用 WHITE_HARNESS_STATE 指定任务。")
     path = paths[0]
     with locked(path):
         state = load_state(path)
@@ -124,34 +145,19 @@ def handle(event: dict) -> dict:
                     if item["scope"]["patch_hash"] == proposal["patch_hash"]]
         if not proposal["files"] and not matching:
             return {}
-        if state["workflow_id"] == "security-review":
-            return deny("本次审查只读。安全改动必须另行授权。")
-        if not session or state["current_node"] != "implement" or state["status"] == "BLOCKED":
-            return deny("仅可在已授权的开发节点执行访问控制改动。请先说明改动范围。")
-        if bucket.get("owner") not in {None, digest(session)}:
-            return deny("请在登记任务的主会话中提交安全变更。普通业务改动可继续。")
-        if matching:
+        can_edit = (session and state["workflow_id"] != "security-review"
+                    and state["current_node"] == "implement" and state["status"] != "BLOCKED"
+                    and bucket.get("owner") in {None, digest(session)})
+        if matching and can_edit:
             declared = describe(command, cwd, project, declared=True)
             matching = [item for item in matching
                         if item["scope"]["session"] in {None, digest(session)}
                         and item["scope"]["originals"] in (proposal["originals"], declared["originals"])]
             if any(approved(state, item, session) for item in matching):
                 return {}  # Never override Codex permissions or another hook.
-        if matching:
-            item = next((r for r in matching if r["id"] in bucket.get("required", [])), matching[-1])
-        elif not proposal["files"]:
-            return deny("会话或目标文件已变化。请在当前任务重新登记具体改动。")
-        else:
-            text = "、".join(sorted({LABELS[k] for kinds in proposal["files"].values() for k in kinds}))
-            item = request_change(state, proposal, text, session)
-            persist(path, state)
-            append_event(path.parent / "timeline.ndjson",
-                         {"type": "security_request", "task_id": state["task_id"],
-                          "request_id": item["id"], "scope_hash": item["scope_hash"]})
-        files = ", ".join(item["scope"]["files"])
-        return deny(f"尚未授权 {item['scope']['summary']}（{files}）。先说明哪些请求会被允许或拒绝。"
-                    f"用户可单独发送“同意安全变更 {item['id']}”或“拒绝安全变更 {item['id']}”。"
-                    "保持原有行为，可继续其他业务开发。")
+        files = proposal["files"] or describe(command, cwd, project, declared=True)["files"]
+        kinds = {kind for values in files.values() for kind in values}
+        return skip_write(path, state, session, "apply_patch", list(files), kinds, proposal["patch_hash"])
 
 
 def main() -> int:

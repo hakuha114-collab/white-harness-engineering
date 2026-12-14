@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from runtime.advance import advance, locked, persist
 from runtime.approval import request_workflow, status_report
 from runtime.codex import dispatch_plan
+from runtime.findings import record, relative_file
 from runtime.graph import load_graph, next_targets
 from runtime.router import route_task
 from runtime.state import checkpoint, ensure_feature_memory, load_state, validate_task_state
@@ -55,6 +56,20 @@ def cmd_init(args: argparse.Namespace) -> int:
     print(json.dumps({"feature_dir": str(base), "state": str(path), "codex": plan,
                       "security_change_declared": EFFECT in state["side_effects"],
                       "git_baseline": guard["baseline"] is not None}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_record_finding(args: argparse.Namespace) -> int:
+    path = Path(args.state)
+    with locked(path):
+        state = load_state(path)
+        project = Path(state["security_changes"]["project"])
+        if not Path.cwd().resolve().is_relative_to(project):
+            raise ValueError("record findings from the task project")
+        item = record(path, state, os.environ.get("CODEX_THREAD_ID", ""), source="manual",
+                      files=[relative_file(project, name) for name in args.file],
+                      reason=args.reason, impact=args.impact)
+    print(json.dumps(item, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -168,6 +183,13 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--root", default=".harness")
     init.add_argument("--side-effect", action="append", default=[])
     init.set_defaults(func=cmd_init)
+
+    finding = sub.add_parser("record-finding", help="log an incidental risk without requesting approval")
+    finding.add_argument("state")
+    finding.add_argument("--file", action="append", default=[], help="project-relative file, repeat if needed")
+    finding.add_argument("--reason", required=True, help="brief, sanitized risk description")
+    finding.add_argument("--impact", required=True, help="possible impact, without sensitive details")
+    finding.set_defaults(func=cmd_record_finding)
 
     request = sub.add_parser("security-request", help="register the precise proposed edit without executing it")
     request.add_argument("state")

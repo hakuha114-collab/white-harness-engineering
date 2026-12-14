@@ -24,10 +24,14 @@ ZIP_240 = "5878f072b55c382ed32c055b3cd8e5d94af44fcaf777aa796fc89c855dfa4375"
 # GitHub main 924e191, either the installer manifest or the entire extracted ZIP.
 ZIP_250 = "cc959c11c1bd085c7c7277acffe09b61f061d545ec8212602d461aef25961f0f"
 ZIP_250_FULL = "e308f9d2684ec8038a633cfffa5a669bb86c9e83457224cc6132a5f2bf369bd8"
+# GitHub main 47a9601, installer manifest and complete extracted ZIP.
+ZIP_251 = "765c127d6929fb96f9a1f2e1eaa111e8e99f3f972c82ba81e8b1b755f37b6def"
+ZIP_251_FULL = "e1003fa756ac7a251179e40ff33910e6efa37432f4890c6d479fe39deb0b0fed"
 ARCHIVE_EXTRAS = (
     ".gitignore", "RELEASE_NOTES_v2.0.0.md", "RELEASE_NOTES_v2.3.0.md",
     ".agents/skills/life-decision-guide/SKILL.md",
 )
+FINDING_FILES = ("runtime/findings.py", "tests/test_findings.py")
 APPROVAL_FILES = ("runtime/approval.py", "tests/test_approval.py", "tests/test_approval_flow.py")
 SECURITY_FILES = (
     "runtime/change_delta.py", "tests/test_change_delta.py",
@@ -38,6 +42,7 @@ SECURITY_FILES = (
 
 def package_files():
     """Explicit release manifest. Never copy a developer's whole working tree."""
+    yield from map(Path, FINDING_FILES)
     yield from map(Path, APPROVAL_FILES)
     yield from map(Path, SECURITY_FILES)
     groups = {
@@ -171,12 +176,15 @@ def zip_digest(root, files):
 
 def previous_zip(root, files):
     """Identify an unmodified, known release by its exact tree and file bytes."""
-    v250 = set(files) - set(map(Path, APPROVAL_FILES))
+    v251 = set(files) - set(map(Path, FINDING_FILES))
+    v250 = v251 - set(map(Path, APPROVAL_FILES))
     v240 = v250 - set(map(Path, SECURITY_FILES))
     for version, paths, expected in (
         ("2.4.0", v240, ZIP_240),
         ("2.5.0", v250, ZIP_250),
         ("2.5.0", v250 | set(map(Path, ARCHIVE_EXTRAS)), ZIP_250_FULL),
+        ("2.5.1", v251, ZIP_251),
+        ("2.5.1", v251 | set(map(Path, ARCHIVE_EXTRAS)), ZIP_251_FULL),
     ):
         if zip_digest(root, paths) == expected:
             return version, paths, expected
