@@ -61,7 +61,8 @@ class SetupCodexTests(unittest.TestCase):
             self.install()
 
     def test_verified_zip_upgrade_and_backup(self):
-        files = set(setup.package_files()) - set(map(Path, setup.APPROVAL_FILES + setup.SECURITY_FILES))
+        added = setup.FINDING_FILES + setup.APPROVAL_FILES + setup.SECURITY_FILES
+        files = set(setup.package_files()) - set(map(Path, added))
         for path in files:
             self.write(self.primary / path, "old")
         trusted = setup.zip_digest(self.primary, files)
@@ -85,15 +86,22 @@ class SetupCodexTests(unittest.TestCase):
         self.assertEqual(len(backups), 1)
         self.assertEqual(setup.zip_digest(backups[0], files), trusted)
         self.assertEqual(old.read_text(), "sample")
-        for name in setup.SECURITY_FILES + setup.APPROVAL_FILES:
+        for name in added:
             self.assertTrue((self.primary / name).is_file())
 
     def test_zip_250_manifest_and_full_archive_upgrade(self):
+        self.check_archive_upgrade("2.5.0", setup.FINDING_FILES + setup.APPROVAL_FILES, 144)
+
+    def test_zip_251_manifest_and_full_archive_upgrade(self):
+        self.check_archive_upgrade("2.5.1", setup.FINDING_FILES, 147)
+
+    def check_archive_upgrade(self, version, added, count):
         release = set(setup.package_files())
-        old = release - set(map(Path, setup.APPROVAL_FILES))
+        old = release - set(map(Path, added))
         extras = set(map(Path, setup.ARCHIVE_EXTRAS))
-        self.assertEqual((len(old), len(old | extras)), (144, 148))
-        for variant, previous, kept in (("ZIP_250", old, set()), ("ZIP_250_FULL", old | extras, extras)):
+        self.assertEqual((len(old), len(old | extras)), (count, count + 4))
+        key = "ZIP_" + version.replace(".", "")
+        for variant, previous, kept in ((key, old, set()), (key + "_FULL", old | extras, extras)):
             with self.subTest(variant=variant):
                 for path in previous:
                     self.write(self.primary / path, "old")
@@ -115,7 +123,7 @@ class SetupCodexTests(unittest.TestCase):
                     self.assertEqual(self.install(), self.primary)
                 self.assertTrue(all((self.primary / p).read_text() == "sample" for p in release))
                 self.assertTrue(all((self.primary / p).read_text() == "old" for p in kept))
-                backups = (self.codex / "white-harness-backups").glob("package-2.5.0-*/" + setup.NAME)
+                backups = (self.codex / "white-harness-backups").glob(f"package-{version}-*/" + setup.NAME)
                 self.assertIn(trusted, [setup.zip_digest(p, previous) for p in backups])
                 self.primary.rename(self.home / variant)
 
@@ -128,7 +136,7 @@ class SetupCodexTests(unittest.TestCase):
         self.assertFalse((self.primary / "scripts/security_hook.py").exists())
 
     def test_failed_archive_extra_copy_restores_full_backup(self):
-        files = set(setup.package_files()) - set(map(Path, setup.APPROVAL_FILES))
+        files = set(setup.package_files()) - set(map(Path, setup.FINDING_FILES + setup.APPROVAL_FILES))
         files.update(map(Path, setup.ARCHIVE_EXTRAS))
         for path in files:
             self.write(self.primary / path, "old")

@@ -20,6 +20,8 @@ Risk Controller verifies existing operational boundaries and authorized side eff
 
 ## Decisions
 
+Apply these decisions to the work being performed. Send incidental observations to the primary session for `record-finding` and continue independent work. An excluded suggestion alone does not trigger a checkpoint. Keep all required checks for actual changes.
+
 - `PASS`: risks are covered and evidence exists.
 - `WARN`: non-blocking risks are recorded and accepted by policy.
 - `FAIL`: L1 violations or missing mitigation require rollback.

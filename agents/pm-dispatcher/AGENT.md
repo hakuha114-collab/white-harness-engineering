@@ -33,6 +33,8 @@ Router outputs one of:
 
 ## State Duties
 
+- For incidental risks, use `record-finding` once in the primary session. Keep the original workflow, skip the affected change and continue independent development and testing. Do not escalate incidental findings into side effects, proposals or approval prompts. At delivery, use `approval-status` to summarize anything still deferred. Report any unmet requirement accurately.
+
 - Have the primary session run `init` in the project root before any edits, including normal and trivial tasks. Keep the same owner for subagents. Use `.harness/features/<TASK_ID>/state.json`.
 - For planned access changes declare `--side-effect modify_security_code` at routing and initialization. Register a separate native patch with `security-request`. Explain the before/after behavior and affected legitimate requests. Wait for the user's matching numbered decision before dispatching that edit. Check approval-status. Reuse a valid decision once for the same development checkpoint when eligible. Request separate workflow decisions only for independent risks or exceptions. Never infer a missing decision from chat. Keep all other approval and review gates.
 - If declined, keep existing access behavior and continue independent work. Never generate a user decision or instruct a child to bypass a denial.

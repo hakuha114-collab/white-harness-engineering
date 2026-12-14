@@ -138,6 +138,7 @@ def status_report(state: dict, session: str) -> dict:
         decisions[code] = {"status": status, "required": code in required}
     pending = state.get("workflow_request")
     result = {"task_id": state["task_id"], "node": state["current_node"], "security": decisions,
+              "findings": bucket.get("findings", {}),
               "session_matches": bool(session and bucket.get("owner") == digest(session)),
               "workflow_request": pending["id"] if pending else None}
     if state["current_node"] in CHECKPOINTS:

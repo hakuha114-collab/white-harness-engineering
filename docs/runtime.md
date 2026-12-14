@@ -10,6 +10,19 @@ White Harness 2.0 upgrades the repository from a prompt-and-document framework t
 - Review engine selection: ordinary code reviews use the built-in reviewer. Explicit security reviews may use OpenCodeReview when the user permits the engine, the workflow selects it, and provider transfer permissions apply.
 - Trace/Replay: `timeline.ndjson` is append-only and replayable by `scripts/harness_runtime.py replay`.
 
+## v2.5.2 · 记录额外风险，继续开发
+
+日常开发中发现可能需要限制访问的情况，保留现有业务行为。主会话在任务所属项目中记录一次，继续独立改动和测试。无需用户当场决定。示例中的路径相对项目根目录，未知时可省略 `--file`。原因和影响只写简短的脱敏说明。
+
+```bash
+python "$WH/scripts/harness_runtime.py" record-finding "$STATE" --file src/images.py --reason "取图依赖内网地址" --impact "限制为公网地址可能中断已有调用"
+python "$WH/scripts/harness_runtime.py" approval-status "$STATE"
+```
+
+`STATE` 指向任务的 `state.json`。`findings` 中的 `F-` 编号仅供查阅，重复记录会合并。它不会登记提案、增加副作用或充当审批决定。只在交付时汇总仍未处理的事项，不将跳过的需求计作完成。实际开发范围内的独立风险、生产操作和已计划的安全变更继续执行原有检查。
+
+主会话的钩子识别出未授权的访问条件改动时，拒绝该次写入并记录分类。补丁会记录涉及的文件，shell 命令不推断文件名。记录不含补丁和命令正文。多个任务无法唯一归属或会话不符时仍拒绝相关写入，不向其他任务写记录。此时由主会话核对归属并补记。混合补丁拆出普通部分继续执行，保留原访问条件。
+
 ## v2.5.1 · 安全变更审批
 
 ### 一次决定的适用范围
@@ -45,7 +58,7 @@ python3 "$CLI" approval-request "$DIR/state.json" --summary "说明独立风险�
 2. 每个写入任务都由主会话从项目根目录运行 `init`，包括 trivial 和 normal。使用原任务编号续跑时保留原基线。升级前的在途任务须先人工复核已有差异，再用原工作流初始化。避免在同一 Git 工作区并行修改相同文件。使用自定义状态目录时，为启动 Codex 的环境设置 `WHITE_HARNESS_STATE`，值为该任务 `state.json` 的绝对路径。
 3. 已计划改变安全行为时，在 `route` 和 `init` 都声明 `--side-effect modify_security_code`。默认进入 high-risk 并执行上文的审批规则。由主会话准备独立的 Codex 原生补丁（以 `*** Begin Patch` 开头），存入任务目录。通过 `security-request` 登记提案，此命令不会执行补丁。摘要要描述前后差异，不要写入令牌、用户信息或其他秘密。
 4. 主会话展示文件、实际行为变化、受影响的合法样本、回归方案和命令返回的 `request_id`。用户在同一会话单独发送下表中的决定，用返回的 12 位编号替换占位符。仅回复“同意”、同意审查或同意发布都不会批准补丁。
-5. 进入 `implement` 后用 `apply_patch` 提交获批原文。若开发中临时新增限制，钩子会拒绝识别到的补丁并返回提案编号。先拆开不相关的业务代码，再对独立提案说明影响并取得同意。不得改用其他写入方式规避拒绝。无钩子时先补全配置，暂缓相关安全变更。
+5. 进入 `implement` 后用 `apply_patch` 提交获批原文。开发中临时发现的额外限制按上文记录并跳过，不得改用其他写入方式规避拒绝。无钩子时先补全配置，暂缓相关安全变更。
 
 示例在业务项目根目录执行。将 `WH` 设为本机安装包路径。普通任务省略副作用参数，按照 `route` 的结果指定工作流。
 
