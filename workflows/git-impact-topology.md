@@ -94,8 +94,8 @@ workflow:
 
 ## 双端触发
 
-- **WorkBuddy**：已接入 6 个按 `cwd` 区分的 `code-review-graph-*` MCP 实例（含 `-ai-bi` / `-overseas-fleet` / `-southafrica` / `-intl-ops` / `-intl-fe-southafrica` 等）。按当前工作目录自动选对应仓库实例。
-- **Codex**：`config.toml` 镜像同 6 实例。说「git-impact-topology」即路由到本 workflow。
+- WorkBuddy 可按 `cwd` 区分各项目的 `code-review-graph` 实例。
+- Codex 在本机 `config.toml` 配置所需实例。确认当前工作目录、索引和目标仓库匹配后使用 `git-impact-topology`。
 
 ## 与门禁对应
 

@@ -4,22 +4,24 @@
 >
 > v2.0 起，框架从「文档驱动」升级为「可执行的 Harness Runtime」：规则不再只是写在 Markdown 里的约定，而是由真实脚本与状态机强制执行。
 
-![version](https://img.shields.io/badge/version-2.5.2-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20WorkBuddy-purple)
+![version](https://img.shields.io/badge/version-2.6.0-blue) ![license](https://img.shields.io/badge/license-MIT-green) ![clients](https://img.shields.io/badge/clients-Codex%20%7C%20Antigravity%20%7C%20WorkBuddy-purple)
 
-> **当前版本：v2.5.2** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
+> **当前版本：v2.6.0** —— 版本号在 `SKILL.md`、`config/harness.yaml`、WorkBuddy 读取的 `skill.json` 和 `CHANGELOG.md` 中保持一致；每次迭代先写 `CHANGELOG.md` 再提交。完整变更见 [CHANGELOG.md](./CHANGELOG.md)，2.3.0 引擎发布说明见 [RELEASE_NOTES_v2.3.0.md](./RELEASE_NOTES_v2.3.0.md)，OpenCodeReview 配置见 [docs/open-code-review-integration.md](./docs/open-code-review-integration.md)。
 
-## Codex 快速升级
+## 安装或升级到 2.6.0
 
-v2.5.2 将日常开发中顺带发现的问题[单独记录](docs/runtime.md)，无需停下来逐项审批。未授权的访问条件改动仍会被拦下，其他开发和测试继续。交付时一次汇总。若你要求实际改变业务访问条件，仍需明确同意具体提案。同一范围符合条件时只确认一次。
+需要 Python 3.11 或更新版本。下载 [发行版](https://github.com/hakuha114-collab/white-harness-engineering/releases/latest)，解压后在目录内运行。请先确认客户端和账号支持目标模型与推理强度。
 
-主会话、默认子智能体、`/review` 和八个 White Harness 角色的目标模型统一为 **GPT-6.3 Astra**。从本仓库下载并解压源码，或在最新的本地副本中运行。需要 Python 3.11 或更新版本。
-
-| 系统 | 安装或更新 | 仅预览配置改动 |
+| 系统 | 安装到 Codex | 仅预览模型与角色变更 |
 | --- | --- | --- |
-| Windows | 双击 `setup-windows.cmd` | `py -3 scripts/configure_codex.py` |
-| macOS | 打开 `setup-macos.command` 或运行 `bash setup-macos.command` | `python3 scripts/configure_codex.py` |
+| Windows | `setup-windows.cmd` | `py -3 scripts/configure_codex.py --managed-only` |
+| macOS | `bash setup-macos.command` | `python3 scripts/configure_codex.py --managed-only` |
+| Linux | `python3 -B scripts/setup_codex.py` | `python3 scripts/configure_codex.py --managed-only` |
 
-安装器会在当前用户目录部署 White Harness，备份并更新 Codex 模型配置，合并已有的 `hooks.json`。它保留原有推理强度、审批、权限、MCP 和提供商设置。**Windows 旧版升级会更换命令。安装后在 Codex CLI 输入 `/hooks`，审阅并信任 White Harness 的 `PreToolUse` 和 `UserPromptSubmit`，然后新开会话。** 请在新会话核对主线程和子线程。项目覆盖、备份恢复、模型目录状态和并行任务升级步骤见 [运行指南](docs/runtime.md)。
+- Codex 主会话、默认子代理、评审模型和八个角色使用 `gpt-6.3-astra`。主配置与八份角色配置显式写入 `ultra`。安装前可在 `config/harness.yaml` 核对目标值，配置无法授予模型权限。
+- 快捷安装备份后更新技能和托管配置，保留第三方角色、项目设置、权限、MCP 与现有钩子。不注册或信任新钩子。需要真人回执的步骤仍须提供有效回执。旧版完整迁移、备份恢复及升级边界见[运行指南](docs/runtime.md)。
+- Antigravity 支持独立的八角色配置。使用原生模型继承与 `--client antigravity`，不能把 Codex 模型当成该客户端的运行证据。见[生成与验证](docs/runtime.md#antigravity)。
+- 运行 `python3 -B scripts/self-check.py` 做离线自检。新会话还需核对真实主线程及子线程的模型与推理强度。配置预览、模型目录、模拟测试都不能代替实际调度。
 
 ## 🎯 项目定位
 

@@ -11,6 +11,11 @@ import tempfile
 from pathlib import Path
 
 
+# Keep the subprocess and the parent on the same physical macOS temp path.
+if sys.platform == "darwin":
+    os.environ["TMPDIR"] = str(Path(tempfile.gettempdir()).resolve())
+    tempfile.tempdir = None
+
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON_FILES = [
     *sorted((ROOT / "runtime").glob("*.py")),

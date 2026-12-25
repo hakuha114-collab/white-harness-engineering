@@ -34,12 +34,20 @@ def policy(root: Path = ROOT) -> tuple[str, dict[str, dict]]:
     return model, roles
 
 
+def reasoning_effort(root: Path = ROOT) -> str:
+    value = load_json_yaml(root / "config/harness.yaml")["harness"]["agents"]["codex_reasoning_effort"]
+    if value not in ("minimal", "low", "medium", "high", "xhigh", "ultra"):
+        raise ValueError("Invalid codex_reasoning_effort")
+    return value
+
+
 def native_name(key: str) -> str:
     return "white_" + key.replace("-", "_")
 
 
 def native_roles(root: Path = ROOT) -> dict[str, bytes]:
     model, roles = policy(root)
+    effort = reasoning_effort(root)
     output = {}
     for key, role in roles.items():
         name = native_name(key)
@@ -56,7 +64,7 @@ def native_roles(root: Path = ROOT) -> dict[str, bytes]:
             + body
         )
         fields = dict(name=name, description="White Harness · " + role["role"],
-                      model=model, developer_instructions=instructions)
+                      model=model, model_reasoning_effort=effort, developer_instructions=instructions)
         output[name] = (MANAGED + "\n" + "".join(
             f"{k} = {json.dumps(v, ensure_ascii=False)}\n" for k, v in fields.items()
         )).encode()
@@ -65,6 +73,7 @@ def native_roles(root: Path = ROOT) -> dict[str, bytes]:
 
 def dispatch_plan(graph: dict, root: Path = ROOT) -> dict:
     model, roles = policy(root)
+    effort = reasoning_effort(root)
     nodes = {}
     for name, node in graph["nodes"].items():
         key = node.get("agent")
@@ -72,7 +81,10 @@ def dispatch_plan(graph: dict, root: Path = ROOT) -> dict:
             continue
         if key not in roles or node.get("model", model) != model:
             raise ValueError(f"Unregistered role or model conflict at {graph['id']}/{name}")
+        if node.get("model_reasoning_effort", effort) != effort:
+            raise ValueError(f"Effort conflict at {graph['id']}/{name}")
         nodes[name] = {"agent": key, "name": native_name(key), "model": model,
+                       "model_reasoning_effort": effort,
                        "clean_context": key == "code-reviewer" or bool(node.get("clean_context"))}
     return {"model": model, "review_model": model, "default_subagent_model": model,
-            "nodes": nodes, "runtime_verified": False}
+            "model_reasoning_effort": effort, "nodes": nodes, "runtime_verified": False}

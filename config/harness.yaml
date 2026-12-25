@@ -1,7 +1,7 @@
 {
   "harness": {
     "name": "white-harness-engineering",
-    "version": "2.5.2",
+    "version": "2.6.0",
     "runtime": {
       "enabled": true,
       "state_root": ".harness",
@@ -60,6 +60,7 @@
     },
     "agents": {
       "codex_model": "gpt-6.3-astra",
+      "codex_reasoning_effort": "ultra",
       "default_timeout_minutes": 60,
       "timeout_overrides_minutes": {
         "pm-dispatcher": 5,

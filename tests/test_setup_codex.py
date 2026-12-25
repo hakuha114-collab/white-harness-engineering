@@ -61,7 +61,7 @@ class SetupCodexTests(unittest.TestCase):
             self.install()
 
     def test_verified_zip_upgrade_and_backup(self):
-        added = setup.FINDING_FILES + setup.APPROVAL_FILES + setup.SECURITY_FILES
+        added = setup.PORTABLE_FILES + setup.FINDING_FILES + setup.APPROVAL_FILES + setup.SECURITY_FILES
         files = set(setup.package_files()) - set(map(Path, added))
         for path in files:
             self.write(self.primary / path, "old")
@@ -95,9 +95,12 @@ class SetupCodexTests(unittest.TestCase):
     def test_zip_251_manifest_and_full_archive_upgrade(self):
         self.check_archive_upgrade("2.5.1", setup.FINDING_FILES, 147)
 
+    def test_archive_upgrade_252(self):
+        self.check_archive_upgrade("2.5.2", (), 149)
+
     def check_archive_upgrade(self, version, added, count):
         release = set(setup.package_files())
-        old = release - set(map(Path, added))
+        old = release - set(map(Path, added + setup.PORTABLE_FILES))
         extras = set(map(Path, setup.ARCHIVE_EXTRAS))
         self.assertEqual((len(old), len(old | extras)), (count, count + 4))
         key = "ZIP_" + version.replace(".", "")
@@ -129,14 +132,15 @@ class SetupCodexTests(unittest.TestCase):
 
     def test_changed_zip_during_upgrade_is_rolled_back(self):
         self.write(self.primary / "SKILL.md", "old")
-        with patch.object(setup, "zip_digest", side_effect=[setup.ZIP_240, None]):
+        with patch.object(setup, "zip_digest", side_effect=[setup.ZIP_252, None]):
             with self.assertRaisesRegex(ValueError, "发生变化"):
                 self.install()
         self.assertEqual((self.primary / "SKILL.md").read_text(), "old")
         self.assertFalse((self.primary / "scripts/security_hook.py").exists())
 
     def test_failed_archive_extra_copy_restores_full_backup(self):
-        files = set(setup.package_files()) - set(map(Path, setup.FINDING_FILES + setup.APPROVAL_FILES))
+        added = setup.PORTABLE_FILES + setup.FINDING_FILES + setup.APPROVAL_FILES
+        files = set(setup.package_files()) - set(map(Path, added))
         files.update(map(Path, setup.ARCHIVE_EXTRAS))
         for path in files:
             self.write(self.primary / path, "old")
@@ -216,4 +220,4 @@ class SetupCodexTests(unittest.TestCase):
                 patch.object(setup.subprocess, "call", return_value=7) as run:
             self.assertEqual(setup.main(), 7)
         run.assert_called_once_with([sys.executable, "-B", str(self.secondary / "scripts/configure_codex.py"),
-                                     "--apply", "--catalog"])
+                                     "--apply", "--managed-only", "--catalog"])

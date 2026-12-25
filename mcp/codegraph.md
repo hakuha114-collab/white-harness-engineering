@@ -63,7 +63,7 @@ codegraph install       # 自动探测并注入 MCP 到 Codex CLI
 }
 ```
 
-> 关键：`codegraph` 的 MCP 服务是隐藏子命令 `serve --mcp`（裸 `codegraph` 只会打印 help 并退出，MCP 起不来），故 `args` 必须为 `["serve", "--mcp"]`。WorkBuddy 为避开 PATH 依赖，本机实际生效配置用的是绝对路径 `C:/Users/white/AppData/Local/codegraph/current/bin/codegraph.cmd`（命令不同，args 相同）。
+> 启动 MCP 时保留 `["serve", "--mcp"]` 参数。若 WorkBuddy 的 PATH 中没有 `codegraph`，请把 `command` 替换为本机实际可执行文件的绝对路径。
 
 ## 使用前置检测（Preflight，必读）
 

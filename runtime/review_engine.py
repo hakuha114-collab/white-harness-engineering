@@ -522,7 +522,8 @@ def record_review_run(
     evidence_path: Path,
 ) -> None:
     """Append a review summary to TaskState when feature memory exists."""
-    state_path = repo / ".harness" / "features" / task_id / "state.json"
+    from .state import feature_state_path
+    state_path = feature_state_path(repo / ".harness" / "features" / task_id)
     if not state_path.is_file():
         return
 

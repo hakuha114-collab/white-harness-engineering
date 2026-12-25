@@ -27,6 +27,10 @@ ZIP_250_FULL = "e308f9d2684ec8038a633cfffa5a669bb86c9e83457224cc6132a5f2bf369bd8
 # GitHub main 47a9601, installer manifest and complete extracted ZIP.
 ZIP_251 = "765c127d6929fb96f9a1f2e1eaa111e8e99f3f972c82ba81e8b1b755f37b6def"
 ZIP_251_FULL = "e1003fa756ac7a251179e40ff33910e6efa37432f4890c6d479fe39deb0b0fed"
+# GitHub main 4b13e61, installer manifest and complete extracted ZIP.
+ZIP_252 = "8d3f5bcc07078b77433dc52b3a8e926d148ffa6b98f30ee9e5091ef9e9ef1358"
+ZIP_252_FULL = "78b4b93598dc713cb4a8e19c46b727789ec68cee9cff6f31a5095f92add76030"
+PORTABLE_FILES = ("runtime/antigravity.py", "tests/test_portable.py")
 ARCHIVE_EXTRAS = (
     ".gitignore", "RELEASE_NOTES_v2.0.0.md", "RELEASE_NOTES_v2.3.0.md",
     ".agents/skills/life-decision-guide/SKILL.md",
@@ -42,6 +46,7 @@ SECURITY_FILES = (
 
 def package_files():
     """Explicit release manifest. Never copy a developer's whole working tree."""
+    yield from map(Path, PORTABLE_FILES)
     yield from map(Path, FINDING_FILES)
     yield from map(Path, APPROVAL_FILES)
     yield from map(Path, SECURITY_FILES)
@@ -176,10 +181,13 @@ def zip_digest(root, files):
 
 def previous_zip(root, files):
     """Identify an unmodified, known release by its exact tree and file bytes."""
-    v251 = set(files) - set(map(Path, FINDING_FILES))
+    v252 = set(files) - set(map(Path, PORTABLE_FILES))
+    v251 = v252 - set(map(Path, FINDING_FILES))
     v250 = v251 - set(map(Path, APPROVAL_FILES))
     v240 = v250 - set(map(Path, SECURITY_FILES))
     for version, paths, expected in (
+        ("2.5.2", v252, ZIP_252),
+        ("2.5.2", v252 | set(map(Path, ARCHIVE_EXTRAS)), ZIP_252_FULL),
         ("2.4.0", v240, ZIP_240),
         ("2.5.0", v250, ZIP_250),
         ("2.5.0", v250 | set(map(Path, ARCHIVE_EXTRAS)), ZIP_250_FULL),
@@ -252,10 +260,24 @@ def main():
     try:
         home = Path.home()
         codex = Path(os.environ.get("CODEX_HOME") or home / ".codex").expanduser()
+        # Detect unmanaged files and invalid settings before touching the skill directory.
+        if __package__:
+            from . import configure_codex
+        else:
+            import configure_codex
+        target(home, codex)
+        backups = codex / "white-harness-backups"
+        check_path(backups)
+        if backups.exists() and not backups.is_dir():
+            raise ValueError(f"配置备份路径已被占用：{backups}")
+        configure_codex.changes(codex, [], managed_only=True)
         installed = install(ROOT, home, codex)
         print(f"White Harness: {installed}", flush=True)
         return subprocess.call([sys.executable, "-B", str(installed / "scripts/configure_codex.py"),
-                                "--apply", "--catalog"])
+                                "--apply", "--managed-only", "--catalog"])
+    except (TypeError, KeyError, AttributeError) as exc:
+        print(f"请先核对安装包和现有的配置格式。{type(exc).__name__}", file=sys.stderr)
+        return 1
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"安装未完成，请检查安装目录和 Git 状态：{exc}", file=sys.stderr)
         return 1

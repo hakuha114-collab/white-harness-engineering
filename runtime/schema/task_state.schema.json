@@ -23,6 +23,8 @@
     "task_id": {"type": "string", "minLength": 1},
     "goal": {"type": "string", "minLength": 1},
     "workflow_id": {"enum": ["trivial", "normal", "feature", "high-risk", "security-review"]},
+    "dispatch_client": {"enum": ["codex", "antigravity"], "default": "codex"},
+    "host_model": {"type": "string", "minLength": 1, "maxLength": 160},
     "current_node": {"type": "string"},
     "status": {"enum": ["READY", "RUNNING", "DONE", "FAILED", "BLOCKED"]},
     "risk_level": {"type": "string"},

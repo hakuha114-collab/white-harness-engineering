@@ -28,14 +28,9 @@
 
 ## 接入方式
 
-### 1) 环境前置（已在本机修好依赖）
+### 1) 可选依赖
 
-```text
-Python 3.10 (miniforge3)
-pip install code-review-graph==2.3.3
-依赖：mcp>=1.x, fastmcp, anyio>=4.5, typing_extensions, annotated_types, pydantic, pywin32(Windows)
-Windows 注意：pywin32 需跑 `pywin32_postinstall.py -install` 并手写 `pywin32.pth`（win32/win32\lib/Pythonwin）才能 import pywintypes
-```
+在独立 Python 环境安装工具后，用同一解释器运行 `python -m code_review_graph --help` 检查依赖和命令。按当前操作系统的安装说明处理平台依赖。
 
 ### 2) 项目初始化（两端通用，建索引是用户决定）
 
@@ -47,22 +42,22 @@ python -m code_review_graph build      # 生成 .code-review-graph/ 全量图（
 
 ### 3) WorkBuddy（手动，`~/.workbuddy/mcp.json`）
 
-本机已写入 6 个按项目根 `cwd` 区分的实例（与 Codex `config.toml` 对齐）：
+在本机设置实例。把 `<PROJECT_ROOT>` 替换为目标仓库的绝对路径。如果客户端找不到 `python`，请用已安装该工具的解释器绝对路径。
 
 ```json
 {
   "mcpServers": {
     "code-review-graph": {
-      "command": "C:/Users/white/miniforge3/python.exe",
+      "command": "python",
       "args": ["-m", "code_review_graph", "serve"],
-      "cwd": "E:/code/smarlink-JLHW",
+      "cwd": "<PROJECT_ROOT>",
       "type": "stdio"
     }
   }
 }
 ```
 
-其余 5 个实例：`code-review-graph-overseas-fleet` / `-southafrica` / `-ai-bi` / `-intl-ops` / `-intl-fe-southafrica`，`args` 相同，仅 `cwd` 换成各自项目根。选哪个实例由"当前工作目录落在哪个项目"决定（WorkBuddy 按 `cwd` 拉起对应仓库的图谱）。
+针对多个项目配置不同的实例名称和 `cwd`。使用前确认当前实例指向正在评审的仓库。
 
 ### 4) 按需裁剪工具
 

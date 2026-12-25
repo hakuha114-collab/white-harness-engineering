@@ -2,7 +2,7 @@
 name: white-harness-engineering
 description: AI 研发全流程工程管控框架。触发：写/审 SPEC、代码审查、写测试、修 Bug、重构、部署、项目初始化，或需强制 AI 开发遵循先思考再编码、简洁优先、精准修改、目标驱动验证。支持分级工作流和代码评审；安全审查按用户要求启动，安全相关代码或配置在真人批准具体改动后才可修改。
 metadata:
-  version: "2.5.2"
+  version: "2.6.0"
   agent_created: "true"
 ---
 
@@ -39,16 +39,24 @@ Do not use it for casual Q&A that does not touch software delivery or project ma
 
 同一任务、会话及原始补丁只需一次明确的编号决定。用户回复后，先用 `approval-status <state>` 查看记录。只有安全变更需要审批且风险检查通过时，直接推进 `human_approval`，不要另发流程提案。若缺少回执，先排查钩子启动和信任状态，不能从聊天记录补写。独立风险、回退或评审例外用 `approval-request` 登记当前节点，由真人单独决定。
 
+## Host selection
+
+Use the current client. For Antigravity, add `--client antigravity` to `route`, `init` and `next`.
+Use the path returned by `init` (`state.antigravity.json`). Use the `antigravity` plan, native `white-<role>` names, and inherit the active host model.
+Supply its actual identifier for agent nodes at `advance`. Do not guess a missing model, use a
+Codex model as a substitute, activate Codex hooks, or bypass an approval. Keep review read-only
+and in an independent context. Other clients can use the documented workflows within their capabilities.
+
 ## Codex dispatch
 
-Use the Codex policy from `config/harness.yaml` → `harness.agents.codex_model` for the main session, every role, nested dispatch, retry, resumption and review. Read the `codex` plan from `route` or `init`. Use its native role name and model when spawning. If native roles are unavailable, supply the corresponding `agents/<id>/AGENT.md` instructions and the same explicit model. Start a fresh independent reviewer without the developer's chat. Report a host model conflict or unavailable model and stop the affected dispatch. Never silently substitute another model or present the plan as proof of execution.
+On Codex only, use the Codex policy from `config/harness.yaml` → `harness.agents.codex_model` for the main session, every role, nested dispatch, retry, resumption and review. Read the `codex` plan from `route` or `init`. Use its native role name, model and `model_reasoning_effort` when spawning. Generated profiles carry both defaults. If native roles are unavailable, supply the corresponding `agents/<id>/AGENT.md` instructions and the same explicit model. Start a fresh independent reviewer without the developer's chat. Report a host model conflict or unavailable model and stop the affected dispatch. Never silently substitute another model or present the plan as proof of execution.
 
 For tracked tasks, use `advance` from [the runtime guide](docs/runtime.md) to record each result. Report the effective model from the host for agent nodes. If unknown, report that verification is pending. Never copy the requested model as evidence. Use one current batch ID per parallel group. Do not skip a pending gate or infer approval.
 
 ## Required v2 Runtime Rules
 
 1. Use `scripts/harness_runtime.py route` to choose `trivial`, `normal`, `feature`, or `high-risk` graph when task risk is not obvious.
-2. Before any edits, including trivial and normal work, run `init` from the project root in the primary session. Use the routed workflow. Check that the local hooks are trusted. For a planned access-control change, pass `--side-effect modify_security_code` to both route and init, then register the proposed patch with `security-request` before dispatching implementation.
+2. Before any edits, including trivial and normal work, run `init` from the project root in the primary session. Use the routed workflow. Check local hook availability without enabling or trusting hooks. A missing required receipt blocks that operation. For a planned access-control change, pass `--side-effect modify_security_code` to both route and init, then register the proposed patch with `security-request` before dispatching implementation.
 
 ```bash
 python scripts/harness_runtime.py init --task-id <TASK_ID> --goal "<GOAL>" --workflow feature

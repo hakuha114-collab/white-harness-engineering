@@ -14,11 +14,12 @@ sys.path.insert(0, str(ROOT))
 
 from runtime.advance import advance, locked, persist
 from runtime.approval import request_workflow, status_report
-from runtime.codex import dispatch_plan
+from runtime.antigravity import CLIENTS, client_plan
 from runtime.findings import record, relative_file
 from runtime.graph import load_graph, next_targets
 from runtime.router import route_task
-from runtime.state import checkpoint, ensure_feature_memory, load_state, validate_task_state
+from runtime.state import (checkpoint, ensure_feature_memory, feature_dir, feature_state_path, load_state,
+                           validate_task_state)
 from runtime.security_changes import EFFECT, describe, digest, prepare, request_change
 from runtime.trace import append_event, replay
 
@@ -27,24 +28,25 @@ def cmd_init(args: argparse.Namespace) -> int:
     if not args.workflow:
         args.workflow = route_task({"side_effects": args.side_effect, "risk_level": args.risk_level})
     graph = load_graph(args.workflow, ROOT / "runtime/graphs")
-    plan = dispatch_plan(graph)
     if args.workflow == "security-review" and EFFECT in args.side_effect:
         raise ValueError("a read-only review cannot authorize changes")
-    base = ensure_feature_memory(
-        args.task_id,
-        args.goal,
-        args.workflow,
-        root=args.root,
-        risk_level=args.risk_level,
-    )
-    path = base / "state.json"
+    base = feature_dir(args.root, args.task_id)
+    base.mkdir(parents=True, exist_ok=True)
+    # Serialize creation across clients before locking the selected task file.
+    with locked(base / "init"):
+        ensure_feature_memory(args.task_id, args.goal, args.workflow, root=args.root,
+                              risk_level=args.risk_level, dispatch_client=args.client)
+        path = feature_state_path(base, args.client)
     with locked(path):
         state = load_state(path)
+        if state.get("dispatch_client", "codex") != args.client:
+            raise ValueError("existing task has a different dispatch client")
+        plan = client_plan(graph, args.client, state.get("host_model"))
         if state["workflow_id"] != args.workflow:
             raise ValueError("existing task has a different workflow, resume with its original workflow")
         prepare(state, Path.cwd(), args.side_effect)
         guard = state["security_changes"]
-        if os.environ.get("CODEX_THREAD_ID"):
+        if args.client == "codex" and os.environ.get("CODEX_THREAD_ID"):
             owner = digest(os.environ["CODEX_THREAD_ID"])
             if guard.get("owner") not in {None, owner}:
                 # A new primary session must propose any planned edits again.
@@ -53,7 +55,7 @@ def cmd_init(args: argparse.Namespace) -> int:
                 state.pop("workflow_request", None)
             guard["owner"] = owner
         persist(path, state)
-    print(json.dumps({"feature_dir": str(base), "state": str(path), "codex": plan,
+    print(json.dumps({"feature_dir": str(base), "state": str(path), args.client: plan,
                       "security_change_declared": EFFECT in state["side_effects"],
                       "git_baseline": guard["baseline"] is not None}, ensure_ascii=False, indent=2))
     return 0
@@ -73,10 +75,17 @@ def cmd_record_finding(args: argparse.Namespace) -> int:
     return 0
 
 
+def _codex_request_state(path: Path) -> dict:
+    state = load_state(path)
+    if state.get("dispatch_client", "codex") != "codex":
+        raise ValueError("Codex approval events are unavailable on this client. Required steps stay pending.")
+    return state
+
+
 def cmd_security_request(args: argparse.Namespace) -> int:
     path = Path(args.state)
     with locked(path):
-        state = load_state(path)
+        state = _codex_request_state(path)
         if "security_changes" not in state:
             raise ValueError("run init before requesting approval")
         project = Path(state["security_changes"]["project"])
@@ -93,7 +102,7 @@ def cmd_security_request(args: argparse.Namespace) -> int:
 def cmd_workflow_request(args: argparse.Namespace) -> int:
     path = Path(args.state)
     with locked(path):
-        state = load_state(path)
+        state = _codex_request_state(path)
         item = request_workflow(state, os.environ.get("CODEX_THREAD_ID", ""), args.summary)
         persist(path, state)
         event = {"type": "workflow_request", "task_id": state["task_id"], "node": state["current_node"],
@@ -117,7 +126,8 @@ def cmd_route(args: argparse.Namespace) -> int:
         "side_effects": args.side_effect,
     })
     graph = load_graph(workflow, ROOT / "runtime/graphs")
-    print(json.dumps({"workflow": workflow, "codex": dispatch_plan(graph), "side_effects": args.side_effect,
+    print(json.dumps({"workflow": workflow, args.client: client_plan(graph, args.client),
+                      "side_effects": args.side_effect,
                       "security_change_declared": EFFECT in args.side_effect}, indent=2))
     return 0
 
@@ -125,10 +135,10 @@ def cmd_route(args: argparse.Namespace) -> int:
 def cmd_next(args: argparse.Namespace) -> int:
     graph = load_graph(args.workflow, ROOT / "runtime/graphs")
     targets = next_targets(graph, args.node, args.status)
-    plan = dispatch_plan(graph)
+    plan = client_plan(graph, args.client)
     dispatch = {name: plan["nodes"][name] for name in targets if name in plan["nodes"]}
     print(json.dumps({"workflow": args.workflow, "from": args.node, "status": args.status,
-                      "next": targets, "codex_dispatch": dispatch}, indent=2))
+                      "next": targets, f"{args.client}_dispatch": dispatch}, indent=2))
     return 0
 
 
@@ -218,6 +228,8 @@ def build_parser() -> argparse.ArgumentParser:
     nxt.add_argument("--node", required=True)
     nxt.add_argument("--status", required=True, choices=["PASS", "WARN", "FAIL", "BLOCK"])
     nxt.set_defaults(func=cmd_next)
+    for command in (init, route, nxt):
+        command.add_argument("--client", choices=CLIENTS, default="codex")
 
     validate = sub.add_parser("validate-state", help="validate a TaskState file")
     validate.add_argument("state")

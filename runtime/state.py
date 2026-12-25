@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from .antigravity import CLIENTS, valid_host_model
 from .io import utc_now, write_json
 from .trace import append_event
 
@@ -40,6 +41,7 @@ def new_task_state(
     workflow_id: str,
     *,
     risk_level: str = "normal",
+    dispatch_client: str = "codex",
     budget: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     now = utc_now()
@@ -48,6 +50,7 @@ def new_task_state(
         "task_id": task_id,
         "goal": goal,
         "workflow_id": workflow_id,
+        "dispatch_client": dispatch_client,
         "current_node": "start",
         "status": "READY",
         "risk_level": risk_level,
@@ -76,6 +79,11 @@ def validate_task_state(state: dict[str, Any]) -> list[str]:
     for field in REQUIRED_FIELDS:
         if field not in state:
             errors.append(f"missing required field: {field}")
+    client = state.get("dispatch_client", "codex")
+    if client not in CLIENTS:
+        errors.append("invalid dispatch client")
+    if "host_model" in state and (client != "antigravity" or not valid_host_model(state["host_model"])):
+        errors.append("invalid reported host model")
     current = state.get("current_node", "")
     if not isinstance(current, str):
         errors.append("current_node must be a string")
@@ -125,6 +133,15 @@ def checkpoint(state_path: str | Path, *, name: str | None = None) -> Path:
     return target
 
 
+def feature_state_path(base: Path, client: str | None = None) -> Path:
+    """Keep the new host's records separate from the Codex state file."""
+    paths = {"codex": base / "state.json", "antigravity": base / "state.antigravity.json"}
+    present = [key for key, path in paths.items() if path.exists()]
+    if len(present) > 1 or present and client and client not in present:
+        raise ValueError("existing task has a different dispatch client")
+    return paths[client or (present[0] if present else "codex")]
+
+
 def ensure_feature_memory(
     task_id: str,
     goal: str,
@@ -132,8 +149,10 @@ def ensure_feature_memory(
     *,
     root: str | Path = ".harness",
     risk_level: str = "normal",
+    dispatch_client: str = "codex",
 ) -> Path:
     base = feature_dir(root, task_id)
+    state_path = feature_state_path(base, dispatch_client)
     base.mkdir(parents=True, exist_ok=True)
     for child in ["evidence", "reports", "checkpoints"]:
         (base / child).mkdir(exist_ok=True)
@@ -153,9 +172,9 @@ def ensure_feature_memory(
     if not subtasks.exists():
         write_json(subtasks, [])
 
-    state_path = base / "state.json"
     if not state_path.exists():
-        save_state(state_path, new_task_state(task_id, goal, workflow_id, risk_level=risk_level))
+        save_state(state_path, new_task_state(task_id, goal, workflow_id, risk_level=risk_level,
+                                             dispatch_client=dispatch_client))
 
     timeline = base / "timeline.ndjson"
     if not timeline.exists():

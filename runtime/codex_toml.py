@@ -49,12 +49,14 @@ def _path(key, loads):
     return tuple(path)
 
 
-def _targets(config, role):
+def _targets(config, role, managed_only=False):
     yield ("model",)
     if role:
         return
     yield ("review_model",)
     yield ("agents", "default_subagent_model")
+    if managed_only:
+        return
     for group in ("profiles", "agents"):
         for name, settings in config.get(group, {}).items():
             if not isinstance(settings, dict):
@@ -118,7 +120,8 @@ def _edit(text, model, changes, missing, loads):
     return text
 
 
-def rewrite_models(data: bytes, model: str, *, role: bool = False) -> bytes:
+def rewrite_models(data: bytes, model: str, *, role: bool = False, managed_only: bool = False,
+                   effort: str | None = None) -> bytes:
     """Return a verified UTF-8 edit. Reject unsafe edits without exposing input."""
     try:
         import tomllib
@@ -133,7 +136,7 @@ def rewrite_models(data: bytes, model: str, *, role: bool = False) -> bytes:
             raise ValueError
         missing = {}
         changes = set()
-        for path in list(_targets(expected, role)):
+        for path in list(_targets(expected, role, managed_only)):
             parent = expected
             for key in path[:-1]:
                 parent = parent.setdefault(key, {})
@@ -149,6 +152,23 @@ def rewrite_models(data: bytes, model: str, *, role: bool = False) -> bytes:
         text = _edit(text, model, changes, missing, tomllib.loads)
         if changes or tomllib.loads(text) != expected:
             raise ValueError
+        if effort is not None and not role:
+            key = "model_reasoning_effort"
+            if not isinstance(effort, str) or not effort:
+                raise ValueError
+            if key not in expected:
+                newline = "\r\n" if "\r\n" in text else "\n"
+                text = f"{key} = {json.dumps(effort)}{newline}" + text
+            elif expected[key] != effort:
+                if not isinstance(expected[key], str):
+                    raise ValueError
+                targets = {(key,)}
+                text = _edit(text, effort, targets, {}, tomllib.loads)
+                if targets:
+                    raise ValueError
+            expected[key] = effort
+            if tomllib.loads(text) != expected:
+                raise ValueError
         return bom + text.encode("utf-8")
     except (ValueError, TypeError, AttributeError, RecursionError, OverflowError):
         raise ValueError("Invalid or unsupported Codex TOML configuration") from None

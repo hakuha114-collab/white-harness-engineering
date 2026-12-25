@@ -17,7 +17,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from runtime.codex import MANAGED, native_roles, policy
+from runtime.codex import MANAGED, native_roles, policy, reasoning_effort
 from runtime.codex_toml import rewrite_models
 
 
@@ -111,35 +111,55 @@ def merge_hooks(original: bytes | None, command: str) -> bytes:
     return (json.dumps(config, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
 
 
-def changes(home: Path, projects: list[Path]) -> dict[Path, tuple[bytes | None, bytes]]:
+def changes(home: Path, projects: list[Path], *, managed_only: bool = False) -> dict[Path, tuple[bytes | None, bytes]]:
     import tomllib
 
     model, _ = policy()
     managed = native_roles()
+    if managed_only and projects:
+        raise ValueError("精简安装只更新用户级配置，不接受 --project")
     plan = {}
     for folder in dict.fromkeys([home, *[p.resolve() / ".codex" for p in projects]]):
         if folder != home and (not folder.is_dir() or folder.is_symlink()):
             raise ValueError(f"找不到项目配置目录或目录是链接，未改写 {folder}")
         if (folder / "agents").is_symlink():
             raise ValueError(f"请先核对角色目录链接 {folder / 'agents'}")
-        for path, role in _config_files(folder, folder == home):
+        candidates = [(folder / "config.toml", False)] if managed_only else _config_files(folder, folder == home)
+        for path, role in candidates:
             original = _read(path)
-            updated = rewrite_models(original or b"", model, role=role)
+            updated = rewrite_models(
+                original or b"", model, role=role, managed_only=managed_only,
+                effort=reasoning_effort() if managed_only else None,
+            )
+            if managed_only:
+                defined = tomllib.loads(updated.decode("utf-8-sig")).get("agents", {})
+                if set(defined).intersection(managed):
+                    raise ValueError(f"配置里有重名托管角色，请先核对 {path}")
             if role:
                 name = tomllib.loads(updated.decode("utf-8-sig")).get("name")
                 if name in managed and path != home / "agents" / (name + ".toml"):
                     raise ValueError(f"同名角色会覆盖 White Harness，请先核对 {path}")
             if original != updated:
                 plan[path] = (original, updated)
+    if managed_only:
+        for other in (home / "agents").glob("*.toml"):
+            if other.stem not in managed:
+                info = tomllib.loads((_read(other) or b"").decode("utf-8-sig"))
+                if info.get("name") in managed:
+                    raise ValueError(f"同名角色会覆盖 White Harness，请先核对 {other}")
     for name, data in managed.items():
         target = home / "agents" / (name + ".toml")
         old = _read(target)
         if old is not None and not old.startswith(MANAGED.encode()):
             raise ValueError(f"保留已有同名自定义文件，请先核对 {target}")
+        if managed_only and old is not None and old != data:
+            raise ValueError(f"检测到自定义角色内容，已保留 {target}")
         if old != data:
             plan[target] = (old, data)
         else:
             plan.pop(target, None)
+    if managed_only:
+        return plan
     hooks = home / "hooks.json"
     original = _read(hooks)
     command = hook_command(str(Path(sys.executable).absolute()), str(ROOT / "scripts/security_hook.py"),
@@ -252,6 +272,8 @@ def main() -> int:
     parser.add_argument("--home", type=Path, default=os.environ.get("CODEX_HOME") or "~/.codex")
     parser.add_argument("--project", type=Path, action="append", default=[], help="project with .codex/")
     parser.add_argument("--catalog", action="store_true", help="check CLI model catalog, without inference")
+    parser.add_argument("--managed-only", action="store_true",
+                        help="Only configure global defaults and White Harness roles. Leave hooks unchanged.")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--apply", action="store_true")
     action.add_argument("--restore", type=Path, metavar="BACKUP")
@@ -264,7 +286,10 @@ def main() -> int:
         print("已恢复该次备份的 Codex 配置。")
         return 0
     model, roles = policy()
-    plan = changes(home, args.project)
+    plan = changes(home, args.project, managed_only=args.managed_only)
+    print(f"托管角色推理强度 {reasoning_effort()}")
+    if args.managed_only:
+        print("仅更新默认模型、主会话推理强度与托管角色。保留现有钩子、项目及其他角色。")
     print(f"Codex 目标模型 {model} · White Harness {len(roles)} 个角色 · {len(plan)} 个文件待更新")
     for path in plan:
         print(" ", path)
@@ -280,8 +305,9 @@ def main() -> int:
         backup = install(home, plan)
         if backup:
             print(f'恢复配置请运行 "{sys.executable}" "{Path(__file__).resolve()}" --home "{home}" --restore "{backup}"')
-        print("请在 Codex 中打开 /hooks，核对并信任 White Harness 的 PreToolUse 和 UserPromptSubmit。")
-        print("新钩子在信任前不会运行。")
+        if not args.managed_only:
+            print("请在 Codex 中打开 /hooks，按需审阅 White Harness 的 PreToolUse 和 UserPromptSubmit。")
+            print("新钩子在信任前不会运行。")
         print("配置已核对。请在新会话核对主线程和子线程的实际模型。")
     elif plan:
         print("仅预览。传入 --apply 执行配置迁移。")

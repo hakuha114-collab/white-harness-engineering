@@ -10,7 +10,8 @@ from pathlib import Path
 import tempfile
 
 from .approval import CHECKPOINTS, check_dispatch, consume
-from .codex import ROOT, dispatch_plan
+from .antigravity import client_plan, valid_host_model
+from .codex import ROOT
 from .gates import file_sha256
 from .graph import load_graph, transition_state
 from .security_changes import require_authorization
@@ -79,7 +80,7 @@ def advance(path: Path, node: str, status: str, *, batch_id: str | None = None,
         if problems:
             raise ValueError(", ".join(problems))
         graph = load_graph(state["workflow_id"], ROOT / "runtime/graphs")
-        plan = dispatch_plan(graph)
+        client = state.get("dispatch_client", "codex")
         current = state["current_node"]
         batch = state.get("fan_out")
         if batch:
@@ -90,8 +91,13 @@ def advance(path: Path, node: str, status: str, *, batch_id: str | None = None,
         spec = graph["nodes"].get(node)
         if not spec or spec.get("terminal_status") or state["status"] == "DONE":
             raise ValueError("unknown or terminal node")
+        if client == "antigravity" and spec.get("agent"):
+            if not valid_host_model(model) or state.setdefault("host_model", model) != model:
+                raise ValueError("missing or unexpected host-reported Antigravity model")
+        plan = client_plan(graph, client, state.get("host_model"))
         if model != plan["nodes"].get(node, {}).get("model"):
-            raise ValueError("missing or unexpected host-reported Codex model")
+            label = "Codex" if client == "codex" else "Antigravity"
+            raise ValueError(f"missing or unexpected host-reported {label} model")
         decisions = consume(state, node, status, session or "") if node in CHECKPOINTS else []
         if node in {"implement", "deliver"} and status in {"PASS", "WARN"}:
             require_authorization(state, verify_worktree=True)
@@ -116,5 +122,5 @@ def advance(path: Path, node: str, status: str, *, batch_id: str | None = None,
         active = state.get("fan_out", {}).get("pending", [state["current_node"]])
         return {"current_node": state["current_node"], "status": state["status"],
                 "rollback_resume": state.get("rollback_resume"),
-                "fan_out": state.get("fan_out"), "codex_dispatch": {
+                "fan_out": state.get("fan_out"), f"{client}_dispatch": {
                     key: plan["nodes"][key] for key in active if key in plan["nodes"]}}

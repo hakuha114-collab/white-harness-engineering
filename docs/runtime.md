@@ -10,6 +10,23 @@ White Harness 2.0 upgrades the repository from a prompt-and-document framework t
 - Review engine selection: ordinary code reviews use the built-in reviewer. Explicit security reviews may use OpenCodeReview when the user permits the engine, the workflow selects it, and provider transfer permissions apply.
 - Trace/Replay: `timeline.ndjson` is append-only and replayable by `scripts/harness_runtime.py replay`.
 
+## Antigravity
+
+从 v2.6.0 起支持 Antigravity 作为独立宿主。将发行包的清单文件放入 `~/.gemini/config/skills/white-harness-engineering/`。下例在解压后的项目根目录生成八个角色到空白暂存目录，供检查后安装到 `~/.gemini/config/agents/`。保留本地自定义文件。Python 3.11+ 仅需标准库。
+
+```bash
+python3 -B -c 'from pathlib import Path; from runtime.antigravity import native_agents; d=Path("export-agents"); d.mkdir(); [(d/(name+".md")).write_bytes(data) for name,data in native_agents().items()]'
+```
+
+每份角色使用 `model: inherit` 和 `white-<role>` 名称。用 `agy agents` 检查发现结果，用 `agy models` 查看当前账号实际可用的模型。模型档位由客户端决定。先在项目根目录运行以下命令，`WH` 是技能目录。
+
+```bash
+python3 -B "$WH/scripts/harness_runtime.py" route --client antigravity --task-type feature --risk-level normal --changed-files 8
+python3 -B "$WH/scripts/harness_runtime.py" init --client antigravity --task-id EXAMPLE --goal "验证示例" --workflow feature
+```
+
+`route`、`init`、`next` 的 `--client` 默认值为 `codex`。旧任务继续使用 Codex。`advance` 读取已保存的客户端。Antigravity 第一个角色节点须传入宿主真实回报的 `--model` 标识，后续节点沿用同一标识。无法确认时先保留未验证状态。不能将 `inherit`、角色发现或命令成功当成推理证明。不同客户端使用不同任务编号。始终读取 `init` 返回的状态路径。Codex 使用 `state.json`，Antigravity 使用 `state.antigravity.json`，均位于各自的 `.harness/features/<任务编号>/` 中。不得用 `WHITE_HARNESS_STATE` 将 Codex 指向其他客户端。`security-request` 与 `approval-request` 只支持能接收 Codex 事件的任务。Codex 审批钩子不迁移到 Antigravity。需要相应回执的节点若缺少凭据，保留阻塞并继续其他独立工作。
+
 ## v2.5.2 · 记录额外风险，继续开发
 
 日常开发中发现可能需要限制访问的情况，保留现有业务行为。主会话在任务所属项目中记录一次，继续独立改动和测试。无需用户当场决定。示例中的路径相对项目根目录，未知时可省略 `--file`。原因和影响只写简短的脱敏说明。
@@ -86,28 +103,40 @@ python3 "$CLI" security-request "$DIR/state.json" --patch "$DIR/access.patch" --
 
 ## Codex 与本机配置
 
-模型的唯一配置项为 `config/harness.yaml` 中的 `harness.agents.codex_model`。当前值为 `gpt-6.3-astra`。角色清单 `config/agents.yaml` 已从带 Markdown 示例的文档改为可直接读取的 JSON 兼容 YAML。增减角色时同步更新角色目录、超时表、安装清单与测试。
+主配置和八个原生角色的推理强度由 `harness.agents.codex_reasoning_effort` 控制，默认 `ultra`。模型配置项为 `config/harness.yaml` 中的 `harness.agents.codex_model`。当前值为 `gpt-6.3-astra`。角色清单 `config/agents.yaml` 已从带 Markdown 示例的文档改为可直接读取的 JSON 兼容 YAML。增减角色时同步更新角色目录、超时表、安装清单与测试。
 
 ### 两台电脑分别安装
 
-Windows 使用 `setup-windows.cmd`，macOS 使用 `setup-macos.command`。需 Python 3.11+。新安装复制本包到 `~/.agents/skills/white-harness-engineering`。已有用户级副本会优先复用，包含 `$CODEX_HOME/skills/white-harness-engineering`。两个不同副本并存、目录存在冲突或用户做过修改时停止。需要更新已有 Git 副本时，仅允许从本仓库的干净 main 分支快进。与清单一致的 2.4.0、2.5.0 解压安装和 2.5.0 完整 ZIP 会自动备份后升级。其他有差异的非 Git 副本请先备份并移到技能搜索目录之外。
+Windows 使用 `setup-windows.cmd`，macOS 使用 `setup-macos.command`。需 Python 3.11+。新安装复制本包到 `~/.agents/skills/white-harness-engineering`。已有用户级副本会优先复用，包含 `$CODEX_HOME/skills/white-harness-engineering`。两个不同副本并存、目录存在冲突或用户做过修改时停止。需要更新已有 Git 副本时，仅允许从本仓库的干净 main 分支快进。与清单一致的 2.4.0 至 2.5.2 的已知解压安装及 2.5.0 至 2.5.2 的完整 ZIP 会自动备份后升级。其他有差异的非 Git 副本请先备份并移到技能搜索目录之外。
 
-可单独运行以下命令。Windows 将 `python3` 换为 `py -3`。
+Windows 将 `python3` 换为 `py -3`。快捷安装只更新用户级默认值和八个托管角色，保留已有项目、其他角色、配置档、钩子、权限以及 MCP 设置。安装器发现同名文件内容不同会先停止，包括角色注释、模型和推理强度的手动改动。旧版可以先备份并移出技能与角色扫描目录，再进行全新安装。
 
 ```bash
-python3 scripts/configure_codex.py --catalog
-python3 scripts/configure_codex.py --apply
-python3 scripts/configure_codex.py --project "/path/to/project" --apply
-python3 scripts/configure_codex.py --restore "/path/to/models-backup"
+# 预览和检查模型目录
+python3 -B scripts/configure_codex.py --managed-only --catalog
+# 应用托管设置
+python3 -B scripts/configure_codex.py --managed-only --apply
 ```
 
-- 缺省预览。加 `--apply` 更新 `$CODEX_HOME`（默认 `~/.codex`）的 `config.toml`、`*.config.toml`、`agents/*.toml` 和目录内引用的角色配置。为主会话、`review_model` 和 `agents.default_subagent_model` 指定同一模型。已有自定义角色保留其他字段，八个 `white_*` 角色由仓库生成。请在角色源文件中维护这些生成内容。未登记的同名文件会阻止覆盖。
-- `--project` 可重复，只处理所指项目已有的 `.codex` 目录。默认不会遍历其他仓库。启动参数、项目配置、组织策略或显式指定其他模型的指令仍可能改变实际选择。无权限、模型不可用或已切换到其他模型时停止对应派发，避免静默降级。
-- 写入前在 `$CODEX_HOME/white-harness-backups` 按批次备份。备份可能包含原配置中的私有数据，请仅在本机保管。使用安装器输出的完整恢复命令。恢复会校验摘要，保留迁移后产生的新修改。恢复范围包含本次修改的 Codex TOML 文件和用户级 `hooks.json`，框架版本单独管理。
-- `--catalog` 调用本机 `codex debug models`。LISTED 只表示目录包含该模型。NOT_LISTED 或 UNKNOWN 时仍按指定目标写入配置，请检查客户端和账号，在新会话用模型选择器或 `/model` 核对主线程，再用 `/subagents` 核对子线程。安装器不会发起模型推理。
-- 宿主负责真正的模型调用。路由返回的 `runtime_verified: false` 表示配置计划。重试、续跑和独立评审必须遵守相同模型要求。外部 OpenCodeReview 使用独立提供商，仅在既有范围和授权内运行，不会自动继承 Codex 配置。
+`--catalog` 只读取客户端模型目录。无权限或不支持模型时请停止受影响的派发。实际运行模型以新会话回报为准。切换项目配置、启动参数或组织策略可能改变最终选择。
 
-### 从并行任务恢复
+### 恢复本机配置
+
+备份位于 `$CODEX_HOME/white-harness-backups`，可能包含个人设置，仅限本机保管。使用安装器输出的恢复命令并核对备份路径。恢复会检查摘要并保留之后的手动修改。技能包版本单独管理。
+
+```bash
+python3 -B scripts/configure_codex.py --restore "/path/to/models-backup"
+```
+
+### 完整迁移仅适用于明确需要改写其他配置的场景
+
+不带 `--managed-only` 的迁移会处理用户配置档、引用的角色和指定的项目配置，重新生成托管角色并合并 `PreToolUse` 和 `UserPromptSubmit` 注册。角色中的手动修改可能被覆盖。钩子信任由本人决定。需要保留原有钩子或角色时请使用上面的快捷安装。完整迁移的预览命令如下。
+
+```bash
+python3 -B scripts/configure_codex.py --project "/path/to/project"
+```
+
+## 从并行任务恢复
 
 `next` 只预览路由。用 `advance` 写入状态，先读取当前 `state.json`。下例从开发节点开始，环境变量 `MODEL` 必须来自本轮宿主回报的实际模型。没有回报时保留未验证状态。将 `BATCH` 设置为首次推进返回的 `fan_out.batch_id`。并行检查按原有规则运行，再用同一工作目录收取结果。
 
